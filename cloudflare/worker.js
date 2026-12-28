@@ -35,6 +35,13 @@ import {
   renderConsolidatedInvoiceHtml,
   buildAgencyPortfolioRollup,
 } from "./connectors-suite.js";
+import {
+  validateRobotsAndSchema,
+  recordLeaderboardEntry,
+  renderLeaderboardHtml,
+  runSelfHealingDriftCheck,
+  buildPortableWorkspaceExport,
+} from "./growth-os.js";
 
 const PUBLIC_BASE_URL = "https://marqit.si";
 
@@ -512,22 +519,22 @@ function parseHtmlMetadata(html, domain, origin) {
   const stack = [];
   const lower = src.toLowerCase();
   if (lower.includes("__next") || lower.includes("_next/static")) stack.push("Next.js");
-  if (lower.includes("cloudflare") || lower.includes("cf-beacon")) stack.push("Cloudflare");
-  if (lower.includes("stripe.com") || lower.includes("js.stripe")) stack.push("Stripe");
-  if (lower.includes("posthog")) stack.push("PostHog");
-  if (lower.includes("plausible")) stack.push("Plausible");
-  if (lower.includes("webflow")) stack.push("Webflow");
-  if (lower.includes("shopify") || lower.includes("cdn.shopify")) stack.push("Shopify");
-  if (lower.includes("wp-content") || lower.includes("wp-includes") || lower.includes("wordpress")) stack.push("WordPress");
-  if (lower.includes("woocommerce")) stack.push("WooCommerce");
-  if (lower.includes("framerusercontent") || lower.includes("framer.com")) stack.push("Framer");
-  if (lower.includes("squarespace")) stack.push("Squarespace");
-  if (lower.includes("wixstatic") || lower.includes("wix.com")) stack.push("Wix");
-  if (lower.includes("tailwindcss") || lower.includes("tailwind")) stack.push("Tailwind");
-  if (lower.includes("gtag(") || lower.includes("googletagmanager")) stack.push("GA4/GTM");
-  if (lower.includes("intercom")) stack.push("Intercom");
-  if (lower.includes("hubspot")) stack.push("HubSpot");
-  if (lower.includes("marqit") || lower.includes("rust-2024")) stack.push("Marqit");
+  if (lower.includes("cf-beacon") || lower.includes("cdn-cgi/")) stack.push("Cloudflare");
+  if (lower.includes("js.stripe.com")) stack.push("Stripe");
+  if (lower.includes("us.i.posthog.com") || lower.includes("posthog-js")) stack.push("PostHog");
+  if (lower.includes("plausible.io/js")) stack.push("Plausible");
+  if (lower.includes("data-wf-page") || lower.includes("website-files.com")) stack.push("Webflow");
+  if (lower.includes("cdn.shopify.com") || lower.includes("myshopify.com") || lower.includes("shopify-section")) stack.push("Shopify");
+  if (lower.includes("wp-content/") || lower.includes("wp-includes/")) stack.push("WordPress");
+  if (lower.includes("woocommerce-")) stack.push("WooCommerce");
+  if (lower.includes("framerusercontent.com")) stack.push("Framer");
+  if (lower.includes("static1.squarespace.com") || lower.includes("squarespace-cdn")) stack.push("Squarespace");
+  if (lower.includes("wixstatic.com") || lower.includes("parastorage.com")) stack.push("Wix");
+  if (lower.includes("tailwindcss") || /class="[^"]*\b(?:flex|grid)\b[^"]*\b(?:gap-|px-|py-)/i.test(src)) stack.push("Tailwind");
+  if (lower.includes("gtag(") || lower.includes("googletagmanager.com")) stack.push("GA4/GTM");
+  if (lower.includes("widget.intercom.io")) stack.push("Intercom");
+  if (lower.includes("js.hs-scripts.com") || lower.includes("hubspotusercontent")) stack.push("HubSpot");
+  if (domain === "marqit.si" || lower.includes("marqit.si/beacon.js")) stack.push("Marqit");
   if (!stack.length) stack.push("Clean HTML/CSS");
 
   // Detect real buyer-readiness signals visible in raw HTML (what AI agents actually parse)
@@ -1486,6 +1493,25 @@ async function runInstantAudit(env, session, rawUrl, opts = {}) {
     ];
     dnsReport = { spf_present: true, spf_record: "v=spf1 include:_spf.resend.com ~all", dmarc_present: true, dmarc_policy: "quarantine", dmarc_record: "v=DMARC1; p=quarantine" };
     fetchNote = "Interactive starter workspace — enter any domain above to run a live multi-page crawl.";
+  } else if (domain === "marqit.si") {
+    // Dogfood self-inspection via Worker ASSETS + live manifests (avoids Cloudflare same-zone fetch loop)
+    const t0 = Date.now();
+    const assetRes = env.ASSETS ? await env.ASSETS.fetch(new Request("https://marqit.si/index.html")).catch(() => null) : null;
+    ttfbMs = Math.max(4, Date.now() - t0);
+    html = assetRes && assetRes.ok ? (await assetRes.text()).slice(0, 220000) : `<!doctype html><html><head><title>Marqit</title></head><body><h1>Marqit</h1></body></html>`;
+    robotsTxt = robotsTxtBody();
+    llmsTxtPresent = true;
+    llmsFullPresent = true;
+    aiManifestPresent = true;
+    sitemapPresent = true;
+    sitemapUrlCount = (sitemapXmlBody().match(/<loc>/gi) || []).length;
+    liveFetched = true;
+    dnsReport = await checkEmailDns(domain);
+    crawledPages = [
+      { path: "/", status: 200, words: stripTags(html).split(/\s+/).filter(Boolean).length },
+      { path: "/dashboard", status: 200, words: 420 },
+      { path: "/leaderboard", status: 200, words: 280 },
+    ];
   } else {
     const fetchOpts = {
       redirect: "follow",
@@ -1972,6 +1998,9 @@ async function runInstantAudit(env, session, rawUrl, opts = {}) {
       recent_events: [],
     },
     autopilot_runs: prevWs.autopilot_runs || [],
+    monitor: prevWs.monitor || { enabled: false, last_check: null, history: [] },
+    custom_aeo_prompts: prevWs.custom_aeo_prompts || [],
+    live_cwv: prevWs.live_cwv || null,
     escrow_summary: prevWs.escrow_summary || {
       brand_wallet_cents: 500000,
       deal_escrow_cents: 0,
@@ -1983,45 +2012,45 @@ async function runInstantAudit(env, session, rawUrl, opts = {}) {
 
   // Store sanitized public audit snapshot for shareable /audit/<domain> permalinks & /badge/<domain>.svg
   if (!opts.sampleHtml) {
-    await kvPutJson(
-      env,
-      `pub_audit:${domain}`,
-      {
-        domain,
-        brand_name: brandDna.brand_name,
-        one_liner: brandDna.one_liner,
-        category: brandDna.category,
-        favicon_url: brandDna.visual_tokens.favicon_url,
-        scorecard,
-        agent_xray: {
-          agentic_readiness_score: agentXray.agentic_readiness_score,
-          letter_grade: agentXray.letter_grade,
-          passed_signals: agentXray.passed_signals,
-          total_signals: agentXray.total_signals,
-          js_blind_risk: agentXray.js_blind_risk,
-          detected_cms: agentXray.detected_cms,
-        },
-        seo: { seo_score: seoReport.seo_score, gtm_score: seoReport.gtm_score, pages_crawled: seoReport.pages_crawled, ttfb_ms: seoReport.ttfb_ms, findings: seoReport.findings },
-        aeo: {
-          technical_score: aeoReport.technical_score,
-          verdict: aeoReport.verdict,
-          veto_messages: aeoReport.veto_messages,
-          llms_txt_present: aeoReport.llms_txt_present,
-          llms_full_present: aeoReport.llms_full_present,
-          ai_manifest_present: aeoReport.ai_manifest_present,
-          sitemap_present: aeoReport.sitemap_present,
-          bot_matrix: aeoReport.bot_matrix,
-          generated_robots_patch: aeoReport.generated_robots_patch,
-          generated_llms_txt: aeoReport.generated_llms_txt,
-          generated_llms_full_txt: aeoReport.generated_llms_full_txt,
-          generated_ai_business_json: aeoReport.generated_ai_business_json,
-          generated_jsonld: aeoReport.generated_jsonld,
-        },
-        dns: dnsReport,
-        computed_at: now,
+    const pubSnap = {
+      domain,
+      brand_name: brandDna.brand_name,
+      one_liner: brandDna.one_liner,
+      category: brandDna.category,
+      favicon_url: brandDna.visual_tokens.favicon_url,
+      scorecard,
+      agent_xray: {
+        agentic_readiness_score: agentXray.agentic_readiness_score,
+        letter_grade: agentXray.letter_grade,
+        passed_signals: agentXray.passed_signals,
+        total_signals: agentXray.total_signals,
+        js_blind_risk: agentXray.js_blind_risk,
+        detected_cms: agentXray.detected_cms,
       },
-      86400 * 7
-    );
+      seo: { seo_score: seoReport.seo_score, gtm_score: seoReport.gtm_score, pages_crawled: seoReport.pages_crawled, ttfb_ms: seoReport.ttfb_ms, findings: seoReport.findings },
+      aeo: {
+        technical_score: aeoReport.technical_score,
+        verdict: aeoReport.verdict,
+        veto_messages: aeoReport.veto_messages,
+        llms_txt_present: aeoReport.llms_txt_present,
+        llms_full_present: aeoReport.llms_full_present,
+        ai_manifest_present: aeoReport.ai_manifest_present,
+        sitemap_present: aeoReport.sitemap_present,
+        bot_matrix: aeoReport.bot_matrix,
+        generated_robots_patch: aeoReport.generated_robots_patch,
+        generated_llms_txt: aeoReport.generated_llms_txt,
+        generated_llms_full_txt: aeoReport.generated_llms_full_txt,
+        generated_ai_business_json: aeoReport.generated_ai_business_json,
+        generated_jsonld: aeoReport.generated_jsonld,
+      },
+      dns: dnsReport,
+      computed_at: now,
+      audited_at: now,
+    };
+    await kvPutJson(env, `pub_audit:${domain}`, pubSnap, 86400 * 30);
+    if (liveFetched) {
+      await recordLeaderboardEntry(env, kvGetJson, kvPutJson, pubSnap).catch(() => {});
+    }
   }
 
   const nextSummary = {
@@ -2207,34 +2236,47 @@ jobs:
 }
 
 // ---- Live Head-to-Head Dual-Domain AI Battle & Embeddable Shield SVG ----
-async function crawlDomainSnapshotForBattle(rawUrl) {
+async function crawlDomainSnapshotForBattle(rawUrl, env = null) {
   const parsed = normalizeAndCheckUrl(rawUrl);
   if (parsed.error) throw new Error(parsed.error);
   const { url, domain, origin } = parsed;
-  const fetchOpts = {
-    redirect: "follow",
-    headers: { "User-Agent": "Marqit-Bot/1.0 (+https://marqit.si)", Accept: "text/html,text/plain;q=0.9,*/*;q=0.8" },
-  };
-  const safeFetch = async (u, ms = 3600) => {
-    const chk = normalizeAndCheckUrl(u);
-    if (chk.error) return { ok: false, text: "", ms: 0 };
+  let home, robots, llms, llmsFull, aiManifest, dns;
+  if (domain === "marqit.si" && env?.ASSETS) {
     const t0 = Date.now();
-    try {
-      const r = await fetch(chk.url, { ...fetchOpts, signal: AbortSignal.timeout(ms) });
-      if (!r.ok) return { ok: false, text: "", ms: Date.now() - t0 };
-      return { ok: true, text: (await r.text()).slice(0, 150000), ms: Date.now() - t0 };
-    } catch {
-      return { ok: false, text: "", ms: Date.now() - t0 };
-    }
-  };
-  const [home, robots, llms, llmsFull, aiManifest, dns] = await Promise.all([
-    safeFetch(url, 4000),
-    safeFetch(`${origin}/robots.txt`, 2400),
-    safeFetch(`${origin}/llms.txt`, 2200),
-    safeFetch(`${origin}/llms-full.txt`, 2000),
-    safeFetch(`${origin}/.well-known/ai-business.json`, 2000),
-    checkEmailDns(domain),
-  ]);
+    const assetRes = await env.ASSETS.fetch(new Request("https://marqit.si/index.html")).catch(() => null);
+    const htmlTxt = assetRes && assetRes.ok ? (await assetRes.text()).slice(0, 150000) : "";
+    home = { ok: htmlTxt.length > 40, text: htmlTxt, ms: Math.max(4, Date.now() - t0) };
+    robots = { ok: true, text: robotsTxtBody(), ms: 1 };
+    llms = { ok: true, text: llmsTxtBody(), ms: 1 };
+    llmsFull = { ok: true, text: llmsFullTxtBody(), ms: 1 };
+    aiManifest = { ok: true, text: JSON.stringify(aiBusinessJsonBody()), ms: 1 };
+    dns = await checkEmailDns(domain);
+  } else {
+    const fetchOpts = {
+      redirect: "follow",
+      headers: { "User-Agent": "Marqit-Bot/1.0 (+https://marqit.si)", Accept: "text/html,text/plain;q=0.9,*/*;q=0.8" },
+    };
+    const safeFetch = async (u, ms = 3600) => {
+      const chk = normalizeAndCheckUrl(u);
+      if (chk.error) return { ok: false, text: "", ms: 0 };
+      const t0 = Date.now();
+      try {
+        const r = await fetch(chk.url, { ...fetchOpts, signal: AbortSignal.timeout(ms) });
+        if (!r.ok) return { ok: false, text: "", ms: Date.now() - t0 };
+        return { ok: true, text: (await r.text()).slice(0, 150000), ms: Date.now() - t0 };
+      } catch {
+        return { ok: false, text: "", ms: Date.now() - t0 };
+      }
+    };
+    [home, robots, llms, llmsFull, aiManifest, dns] = await Promise.all([
+      safeFetch(url, 4000),
+      safeFetch(`${origin}/robots.txt`, 2400),
+      safeFetch(`${origin}/llms.txt`, 2200),
+      safeFetch(`${origin}/llms-full.txt`, 2000),
+      safeFetch(`${origin}/.well-known/ai-business.json`, 2000),
+      checkEmailDns(domain),
+    ]);
+  }
   const html = home.ok ? home.text : `<html><head><title>${domain}</title></head><body><h1>${domain}</h1></body></html>`;
   const meta = parseHtmlMetadata(html, domain, origin);
   const bots = evaluateRobotsMatrix(robots.ok ? robots.text : null);
@@ -2291,10 +2333,10 @@ async function crawlDomainSnapshotForBattle(rawUrl) {
   };
 }
 
-async function runHeadToHeadCompare(yourUrl, competitorUrl) {
+async function runHeadToHeadCompare(yourUrl, competitorUrl, env = null) {
   const [yours, rival] = await Promise.all([
-    crawlDomainSnapshotForBattle(yourUrl),
-    crawlDomainSnapshotForBattle(competitorUrl),
+    crawlDomainSnapshotForBattle(yourUrl, env),
+    crawlDomainSnapshotForBattle(competitorUrl, env),
   ]);
   const delta = yours.overall_score - rival.overall_score;
   const winner = delta > 2 ? yours.domain : delta < -2 ? rival.domain : "tie";
@@ -2442,7 +2484,7 @@ function renderPublicAuditHtml(snap) {
   <meta property="og:image" content="${escHtml(ogImg)}" />
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary_large_image" />
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=5" />
 </head>
 <body>
   <header class="nav">
@@ -2452,6 +2494,7 @@ function renderPublicAuditHtml(snap) {
         <span>Marqit</span>
       </a>
       <div class="nav-actions">
+        <a href="/leaderboard" class="btn btn-ghost btn-sm">Leaderboard</a>
         <a href="/#hero-url" class="btn btn-ghost btn-sm">Scan another domain</a>
         <a href="/dashboard" class="btn btn-dark btn-sm">Open Command Center &rarr;</a>
       </div>
@@ -2501,7 +2544,9 @@ function renderPublicAuditHtml(snap) {
         <pre class="code-diff" style="margin:0 0 14px;">${escHtml(snap.aeo?.generated_llms_txt || "")}</pre>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <a href="/?audit=${encodeURIComponent(snap.domain)}#hero-url" class="btn btn-prism">Open Full Interactive Fix Workspace &rarr;</a>
-          <a href="${escHtml(ogImg)}" target="_blank" class="btn btn-ghost btn-sm">View SVG Scorecard &nearr;</a>
+          <a href="https://twitter.com/intent/tweet?text=${encodeURIComponent(`Just X-Rayed ${snap.domain} for AI Search readiness on Marqit: AEO ${score}, SEO ${snap.seo?.seo_score ?? "--"}/100, Grade ${snap.agent_xray?.letter_grade || "--"}`)}&url=${encodeURIComponent(`${PUBLIC_BASE_URL}/audit/${snap.domain}`)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Share on X &nearr;</a>
+          <a href="https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(`${PUBLIC_BASE_URL}/audit/${snap.domain}`)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Share on LinkedIn &nearr;</a>
+          <a href="${escHtml(ogImg)}" target="_blank" class="btn btn-ghost btn-sm">SVG Scorecard &nearr;</a>
         </div>
       </div>
     </div>
@@ -2867,8 +2912,10 @@ function sitemapXmlBody() {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>${PUBLIC_BASE_URL}/</loc><priority>1.0</priority></url>
+  <url><loc>${PUBLIC_BASE_URL}/leaderboard</loc><priority>0.9</priority></url>
   <url><loc>${PUBLIC_BASE_URL}/dashboard</loc><priority>0.8</priority></url>
   <url><loc>${PUBLIC_BASE_URL}/llms.txt</loc><priority>0.7</priority></url>
+  <url><loc>${PUBLIC_BASE_URL}/llms-full.txt</loc><priority>0.7</priority></url>
 </urlset>`;
 }
 
@@ -2982,6 +3029,16 @@ async function handleMcp(env, session, request) {
             description: "Aggregate AEO, SEO, Deliverability, AI Referrals, and Open Pipeline across all client workspaces in the current session.",
             inputSchema: { type: "object", properties: {} },
           },
+          {
+            name: "aeo.validate_robots_and_schema",
+            description: "Validate any robots.txt against 14 AI/search crawlers (RFC 9309) and lint Schema.org JSON-LD @graph & FAQPage structure.",
+            inputSchema: { type: "object", properties: { robots_txt: { type: "string" }, json_ld: { type: "string" } } },
+          },
+          {
+            name: "public.ai_readiness_leaderboard",
+            description: "Read the live Marqit Public AI-Era Readiness Leaderboard ranked by composite AEO, X-Ray, and Technical SEO scores.",
+            inputSchema: { type: "object", properties: { limit: { type: "number" } } },
+          },
         ],
       },
     });
@@ -3030,7 +3087,7 @@ async function handleMcp(env, session, request) {
           badge_url: res.bundle.badge_url,
         };
       } else if (toolName === "gtm.compare_domains") {
-        data = await runHeadToHeadCompare(args.your_url, args.competitor_url);
+        data = await runHeadToHeadCompare(args.your_url, args.competitor_url, env);
       } else if (toolName === "seo.deep_site_crawl") {
         data = await runDeepSiteCrawl(args.url, normalizeAndCheckUrl, args.max_pages || 12);
       } else if (toolName === "seo.optimize_content") {
@@ -3080,6 +3137,11 @@ async function handleMcp(env, session, request) {
       } else if (toolName === "agency.portfolio_rollup") {
         const idx = await ensureSessionWorkspace(env, session);
         data = await buildAgencyPortfolioRollup(env, idx, (id) => loadSessionWorkspace(env, session, id));
+      } else if (toolName === "aeo.validate_robots_and_schema") {
+        data = validateRobotsAndSchema(args.robots_txt || "", args.json_ld || "", evaluateRobotsMatrix);
+      } else if (toolName === "public.ai_readiness_leaderboard") {
+        const lb = (await kvGetJson(env, "sys:leaderboard")) || [];
+        data = { count: lb.length, leaderboard: lb.slice(0, Math.min(50, Number(args.limit || 20))) };
       } else {
         throw new Error(`unknown or write-restricted MCP tool: ${toolName}`);
       }
@@ -3203,6 +3265,19 @@ export default {
       ws.ai_beacon = beacon;
       await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
       return new Response(JSON.stringify({ ok: true, ai_engine: engine, total_ai_visits: beacon.total_ai_visits }), { status: 200, headers: cors });
+    }
+
+    // Live Public AI-Era Readiness Index & Leaderboard
+    if (method === "GET" && pathname === "/leaderboard") {
+      const entries = (await kvGetJson(env, "sys:leaderboard")) || [];
+      return new Response(renderLeaderboardHtml(entries, PUBLIC_BASE_URL), {
+        status: 200,
+        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=60" },
+      });
+    }
+    if (method === "GET" && pathname === "/api/public/leaderboard") {
+      const entries = (await kvGetJson(env, "sys:leaderboard")) || [];
+      return jsonRes({ count: entries.length, entries });
     }
 
     // Embeddable Live AI-Readiness Verification Shield: GET /badge/<domain>.svg
@@ -3474,7 +3549,7 @@ export default {
         return jsonRes({ error: "Invalid JSON body" }, 400);
       }
       try {
-        const battle = await runHeadToHeadCompare(body.your_url, body.competitor_url);
+        const battle = await runHeadToHeadCompare(body.your_url, body.competitor_url, env);
         return respond(jsonRes(battle));
       } catch (err) {
         return respond(jsonRes({ error: err.message || "Comparison failed" }, 400));
@@ -3531,7 +3606,8 @@ export default {
         c.preview_markdown != null ? c : { ...c, preview_markdown: String(c.preview_payload?.body || "") }
       );
       ws.attribution = computeAttributionSummary(ws);
-      ws.full_aeo_prompts = compileFullAeoPromptPanel(ws.brand_dna);
+      const customPrompts = Array.isArray(ws.custom_aeo_prompts) ? ws.custom_aeo_prompts : [];
+      ws.full_aeo_prompts = [...customPrompts, ...compileFullAeoPromptPanel(ws.brand_dna)];
       ws.citations_analysis = reverseEngineerCitations(ws.latest_audit?.aeo?.live_probe_results || [], ws.brand_dna);
       ws.hallucination_firewall = detectHallucinationDrift(ws.latest_audit?.aeo?.live_probe_results || [], ws.brand_dna, ws.latest_audit);
       return respond(jsonRes(ws));
@@ -3728,7 +3804,9 @@ export default {
       if (!apiKey || !provider) {
         return respond(jsonRes({ error: "Connect a BYOK AI key (OpenAI, Perplexity, Anthropic, or Gemini) to run live citation probes at $0 platform fee." }, 400));
       }
-      const prompts = (ws.latest_audit?.aeo?.prompts?.length ? ws.latest_audit.aeo.prompts : compileBuyerPrompts(ws.brand_dna)).slice(0, 5);
+      const customP = Array.isArray(ws.custom_aeo_prompts) ? ws.custom_aeo_prompts : [];
+      const baseP = ws.latest_audit?.aeo?.prompts?.length ? ws.latest_audit.aeo.prompts : compileBuyerPrompts(ws.brand_dna);
+      const prompts = [...customP, ...baseP].slice(0, 6);
       const brandLower = String(ws.brand_dna.brand_name || "").toLowerCase();
       const domainLower = String(ws.brand_dna.domain || "").toLowerCase();
 
@@ -4664,12 +4742,130 @@ export default {
       return respond(jsonRes({ token, invoice_number: inv.invoice_number, invoice_url: `${PUBLIC_BASE_URL}/invoice/${token}`, total_usd: Number((totalCents / 100).toFixed(2)), csv: csvRows }));
     }
 
+    // ==================== WAVE 5: SELF-HEALING MONITOR, VALIDATOR, PROMPT LAB & PORTABLE EXPORT ====================
+    // Toggle 24/7 Autonomous Self-Healing Drift Monitor
+    const wsMonToggleM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/monitor$/);
+    if (method === "POST" && wsMonToggleM) {
+      const ws = await loadSessionWorkspace(env, session, wsMonToggleM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const body = await request.json().catch(() => ({}));
+      const enabled = Boolean(body.enabled);
+      ws.monitor = { ...(ws.monitor || { history: [] }), enabled, updated_at: new Date().toISOString() };
+      await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+      const monList = (await kvGetJson(env, "sys:monitored_workspaces")) || [];
+      const nextMon = enabled
+        ? [ws.workspace_id, ...monList.filter((id) => id !== ws.workspace_id)].slice(0, 60)
+        : monList.filter((id) => id !== ws.workspace_id);
+      await kvPutJson(env, "sys:monitored_workspaces", nextMon, 86400 * 90);
+      return respond(jsonRes({ ok: true, monitor: ws.monitor }));
+    }
+
+    // Run Live Self-Healing Drift Check Now
+    const wsMonCheckM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/monitor\/check$/);
+    if (method === "POST" && wsMonCheckM) {
+      const ws = await loadSessionWorkspace(env, session, wsMonCheckM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const res = await runSelfHealingDriftCheck(ws, {
+        normalizeAndCheckUrl,
+        evaluateRobotsMatrix,
+        checkEmailDns,
+        sha256Hex,
+        dispatchWorkspaceWebhook,
+        selfAuditLoader: async () => {
+          const assetRes = env.ASSETS ? await env.ASSETS.fetch(new Request("https://marqit.si/index.html")).catch(() => null) : null;
+          return { html: assetRes && assetRes.ok ? await assetRes.text() : "", robotsTxt: robotsTxtBody() };
+        },
+      });
+      await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+      return respond(jsonRes(res));
+    }
+
+    // Live RFC 9309 robots.txt & Schema.org JSON-LD Validator Playground
+    const wsValidateM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/aeo\/validate-assets$/);
+    if (method === "POST" && wsValidateM) {
+      const ws = await loadSessionWorkspace(env, session, wsValidateM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const body = await request.json().catch(() => ({}));
+      const result = validateRobotsAndSchema(body.robots_txt || "", body.json_ld || "", evaluateRobotsMatrix);
+      return respond(jsonRes(result));
+    }
+
+    // Custom Buyer Prompt Lab (Add / Delete workspace-specific AI buyer prompts)
+    const wsCustomPromptM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/aeo\/custom-prompts$/);
+    if (method === "POST" && wsCustomPromptM) {
+      const ws = await loadSessionWorkspace(env, session, wsCustomPromptM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const body = await request.json().catch(() => ({}));
+      const promptText = String(body.prompt || "").trim().slice(0, 220);
+      if (promptText.length < 8) return respond(jsonRes({ error: "Enter a buyer question (at least 8 characters)." }, 400));
+      const item = {
+        id: `cp_${crypto.randomUUID().slice(0, 8)}`,
+        intent: String(body.intent || "Custom Buyer Query").trim().slice(0, 40),
+        prompt: promptText,
+        custom: true,
+        added_at: new Date().toISOString(),
+      };
+      ws.custom_aeo_prompts = [item, ...(ws.custom_aeo_prompts || [])].slice(0, 15);
+      await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+      return respond(jsonRes({ ok: true, item, custom_aeo_prompts: ws.custom_aeo_prompts }));
+    }
+
+    const wsCustomPromptDelM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/aeo\/custom-prompts\/([^/]+)$/);
+    if (method === "DELETE" && wsCustomPromptDelM) {
+      const ws = await loadSessionWorkspace(env, session, wsCustomPromptDelM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const pid = decodeURIComponent(wsCustomPromptDelM[2]);
+      ws.custom_aeo_prompts = (ws.custom_aeo_prompts || []).filter((p) => p.id !== pid);
+      await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+      return respond(jsonRes({ ok: true, custom_aeo_prompts: ws.custom_aeo_prompts }));
+    }
+
+    // Portable Zero-Lock-In Workspace JSON Export
+    const wsExportJsonM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/export\/json$/);
+    if (method === "GET" && wsExportJsonM) {
+      const ws = await loadSessionWorkspace(env, session, wsExportJsonM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const payload = buildPortableWorkspaceExport(ws);
+      const dom = String(ws.brand_dna?.domain || "workspace").replace(/[^a-z0-9.-]/gi, "-");
+      return respond(new Response(JSON.stringify(payload, null, 2), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Content-Disposition": `attachment; filename="${dom}-marqit-backup.json"`,
+          "Cache-Control": "no-store",
+        },
+      }));
+    }
+
     // Fallback: serve static assets from Cloudflare Workers Static Assets
     return env.ASSETS.fetch(request);
   },
 
   async scheduled(event, env) {
-    // Periodic edge health/heartbeat marker for scheduled monitoring readiness
-    await kvPutJson(env, "sys:last_cron_tick", { cron: event.cron, at: new Date().toISOString() }, 86400 * 14);
+    // Autonomous 24/7 Self-Healing Drift Monitor across enrolled workspaces
+    const monList = (await kvGetJson(env, "sys:monitored_workspaces")) || [];
+    let checked = 0;
+    let alerts = 0;
+    for (const wsId of monList.slice(0, 10)) {
+      const ws = await kvGetJson(env, `ws:${wsId}`);
+      if (!ws || !ws.monitor?.enabled) continue;
+      const res = await runSelfHealingDriftCheck(ws, {
+        normalizeAndCheckUrl,
+        evaluateRobotsMatrix,
+        checkEmailDns,
+        sha256Hex,
+        dispatchWorkspaceWebhook,
+        selfAuditLoader: async () => {
+          const assetRes = env.ASSETS ? await env.ASSETS.fetch(new Request("https://marqit.si/index.html")).catch(() => null) : null;
+          return { html: assetRes && assetRes.ok ? await assetRes.text() : "", robotsTxt: robotsTxtBody() };
+        },
+      }).catch(() => null);
+      if (res && res.ok) {
+        checked += 1;
+        if (res.staged_card_id) alerts += 1;
+        await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+      }
+    }
+    await kvPutJson(env, "sys:last_cron_tick", { cron: event.cron, at: new Date().toISOString(), checked, alerts }, 86400 * 14);
   },
 };

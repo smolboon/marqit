@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Marqit Logo">
+  <rect width="120" height="120" rx="28" fill="#111111"/>
+  <path d="M32 86V43L58 71L88 37" stroke="#FFFFFF" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <path d="M88 56V86" stroke="#FFFFFF" stroke-opacity="0.42" stroke-width="9" stroke-linecap="round" fill="none"/>
+  <circle cx="88" cy="37" r="10" fill="#7DFFA8"/>
+</svg>

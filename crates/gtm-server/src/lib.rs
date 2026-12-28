@@ -112,6 +112,8 @@ pub fn build_router(state: AppState) -> Router {
         .route("/badge/{domain}", get(badge_svg))
         .route("/beacon.js", get(beacon_js))
         .route("/proxy/{domain}/{file}", get(hosted_agentic_proxy))
+        .route("/leaderboard", get(leaderboard_page))
+        .route("/api/public/leaderboard", get(leaderboard_json))
         .route("/robots.txt", get(robots_txt))
         .route("/sitemap.xml", get(sitemap_xml))
         .route("/health", get(health))
@@ -155,6 +157,38 @@ async fn landing_page() -> Html<&'static str> {
 
 async fn dashboard_page() -> Html<&'static str> {
     Html(DASHBOARD_HTML)
+}
+
+async fn leaderboard_page(State(state): State<AppState>) -> Html<String> {
+    let workspaces = state.engine.db.list_workspaces().unwrap_or_default();
+    let rows: String = workspaces
+        .iter()
+        .enumerate()
+        .map(|(i, w)| {
+            format!(
+                "<tr><td>#{}</td><td><strong>{}</strong> ({})</td><td>{}</td></tr>",
+                i + 1,
+                w.brand_name,
+                w.domain,
+                w.updated_at
+            )
+        })
+        .collect();
+    Html(format!(
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"/><title>AI-Era Readiness Leaderboard | Marqit</title><link rel=\"stylesheet\" href=\"/static/styles.css?v=5\"/></head><body style=\"padding:40px;max-width:960px;margin:0 auto;\"><h1>Marqit AI-Era Readiness Leaderboard</h1><table class=\"crawl-table\"><thead><tr><th>#</th><th>Workspace</th><th>Updated</th></tr></thead><tbody>{rows}</tbody></table></body></html>"
+    ))
+}
+
+async fn leaderboard_json(State(state): State<AppState>) -> Json<serde_json::Value> {
+    let workspaces = state.engine.db.list_workspaces().unwrap_or_default();
+    Json(serde_json::json!({
+        "count": workspaces.len(),
+        "entries": workspaces.iter().map(|w| serde_json::json!({
+            "domain": w.domain,
+            "brand_name": w.brand_name,
+            "updated_at": w.updated_at,
+        })).collect::<Vec<_>>()
+    }))
 }
 
 async fn styles_css() -> Response {
@@ -1126,6 +1160,8 @@ mod tests {
             "/beacon.js",
             "/proxy/marqit.si/ai-business.json",
             "/proxy/marqit.si/llms-full.txt",
+            "/leaderboard",
+            "/api/public/leaderboard",
         ] {
             let res = app
                 .clone()

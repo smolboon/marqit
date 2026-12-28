@@ -15,6 +15,7 @@ node --check "$ROOT/cloudflare/seo-suite.js"
 node --check "$ROOT/cloudflare/aeo-suite.js"
 node --check "$ROOT/cloudflare/gtm-suite.js"
 node --check "$ROOT/cloudflare/connectors-suite.js"
+node --check "$ROOT/cloudflare/growth-os.js"
 node --check "$ROOT/cloudflare/worker.js"
 
 # 2. Export fresh unified static assets from Rust server static sources
@@ -29,6 +30,7 @@ cp "$ROOT/cloudflare/seo-suite.js" "$WORKER_DIR/bundle/seo-suite.js"
 cp "$ROOT/cloudflare/aeo-suite.js" "$WORKER_DIR/bundle/aeo-suite.js"
 cp "$ROOT/cloudflare/gtm-suite.js" "$WORKER_DIR/bundle/gtm-suite.js"
 cp "$ROOT/cloudflare/connectors-suite.js" "$WORKER_DIR/bundle/connectors-suite.js"
+cp "$ROOT/cloudflare/growth-os.js" "$WORKER_DIR/bundle/growth-os.js"
 cp -R "$ROOT/deploy/marqit-static/." "$WORKER_DIR/assets/"
 rm -f "$WORKER_DIR/assets/.htaccess"
 cat > "$WORKER_DIR/assets/.assetsignore" <<'EOF'
@@ -61,6 +63,7 @@ cat > "$WORKER_DIR/worker.config.json" <<EOF
       "/report/*",
       "/invoice/*",
       "/proxy/*",
+      "/leaderboard",
       "/og/*",
       "/badge/*",
       "/beacon.js",
@@ -87,7 +90,8 @@ cat > "$WORKER_DIR/worker.config.json" <<EOF
       "seo-suite.js": { "type": "esm" },
       "aeo-suite.js": { "type": "esm" },
       "gtm-suite.js": { "type": "esm" },
-      "connectors-suite.js": { "type": "esm" }
+      "connectors-suite.js": { "type": "esm" },
+      "growth-os.js": { "type": "esm" }
     }
   }
 }

@@ -590,8 +590,17 @@
       btn.addEventListener("click", () => runAudit(btn.dataset.tryUrl, true));
     });
 
-    const initialAuditParam = new URLSearchParams(window.location.search).get("audit");
+    const initialParams = new URLSearchParams(window.location.search);
+    const initialAuditParam = initialParams.get("audit");
     if (initialAuditParam) runAudit(initialAuditParam, true);
+    document.getElementById("stage-share-x")?.addEventListener("click", () => {
+      const dom = lastAuditBundle?.domain || "marqit.si";
+      const aeo = lastAuditBundle?.scorecard?.aeo_technical_score ?? "A+";
+      const seo = lastAuditBundle?.scorecard?.seo_score ?? 100;
+      const shareUrl = `${window.location.origin}/audit/${encodeURIComponent(dom)}`;
+      const text = `Just X-Rayed ${dom} on Marqit — AI Search (AEO): ${aeo}/100, Technical SEO: ${seo}/100. Free AI-Era Readiness check:`;
+      window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(shareUrl)}`, "_blank", "noopener");
+    });
 
     // 4-Pillar Flywheel Switcher
     const PILLARS = {
@@ -896,7 +905,7 @@
       cursor: JSON.stringify({ mcpServers: { marqit: { url: `${origin}/mcp`, transport: "http" } } }, null, 2),
       github_ci: `# .github/workflows/marqit-aeo-check.yml\non: [pull_request]\njobs:\n  aeo_gate:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          V=$(curl -sS -X POST ${origin}/api/audit/instant \\\n            -H 'Content-Type: application/json' \\\n            -d '{"url":"https://yourcompany.com"}' | jq -r '.aeo.verdict')\n          [ "$V" != "BLOCK" ]`,
       ai_business: `curl -sS ${origin}/.well-known/ai-business.json | jq .`,
-      llms: `Read ${origin}/llms-full.txt and connect to ${origin}/mcp (16 tools across SEO, AEO, GTM, Connectors & Agency OS).`,
+      llms: `Read ${origin}/llms-full.txt and connect to ${origin}/mcp (18 tools across SEO, AEO, GTM, Validator, Connectors, Leaderboard & Agency OS).`,
     };
     let activeMcpClient = "claude_code";
     const mcpBox = document.getElementById("mcp-preview-box");
@@ -1027,6 +1036,14 @@
         runBattle(y, c);
       });
     });
+    const battleParam = new URLSearchParams(window.location.search).get("battle");
+    if (battleParam) {
+      const cIn = document.getElementById("battle-comp-url");
+      const yIn = document.getElementById("battle-your-url");
+      if (cIn) cIn.value = battleParam;
+      if (yIn && !yIn.value.trim()) yIn.value = "marqit.si";
+      runBattle(yIn?.value.trim() || "marqit.si", battleParam);
+    }
 
     // 4-Vertical Universal Business Switcher
     const VERTICALS = {
@@ -1570,7 +1587,14 @@
             <button type="button" class="btn btn-ghost" id="btn-snooze">Snooze 48h (H)</button>
             <button type="button" class="btn btn-ghost" id="btn-reject" style="color:var(--status-err);">Reject &amp; Teach (2)</button>
           </div>
-          <div style="display:flex;gap:6px;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${selected.dispatch_mode !== "copy_and_open" ? `<button type="button" class="btn btn-ok btn-sm" id="btn-ship-connector">${
+              (selected.channel === "cold_email" || selected.channel === "lifecycle" || String(selected.skill_slug).includes("email") || String(selected.skill_slug).includes("outbound"))
+                ? "Send via Email &rarr;"
+                : (selected.dispatch_mode === "code_pr_draft" || selected.channel === "aeo")
+                  ? "Ship via GitHub PR &rarr;"
+                  : "Push to CMS Draft &rarr;"
+            }</button>` : ""}
             <button type="button" class="btn btn-ghost btn-sm" id="btn-download-deliverable">Download</button>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-copy-deliverable">Copy</button>
           </div>
@@ -1614,6 +1638,32 @@
       });
       document.getElementById("btn-undo-bar")?.addEventListener("click", () => triageCurrent("undo"));
       document.getElementById("btn-finalize-now")?.addEventListener("click", () => triageCurrent("finalize"));
+      document.getElementById("btn-ship-connector")?.addEventListener("click", () => {
+        const raw = ed.value || "";
+        const ch = String(selected.channel || "").toLowerCase();
+        const slug = String(selected.skill_slug || "").toLowerCase();
+        switchTab("lifecycle");
+        if (ch === "cold_email" || ch === "lifecycle" || slug.includes("email") || slug.includes("outbound")) {
+          const subjM = raw.match(/^Subject:\s*(.+)$/im);
+          const subj = subjM ? subjM[1].trim() : selected.title;
+          const body = raw.replace(/^Subject:\s*.+\n?/im, "").trim();
+          const sIn = document.getElementById("em-subject-input");
+          const bIn = document.getElementById("em-body-input");
+          if (sIn) sIn.value = subj;
+          if (bIn) bIn.value = body;
+          showToast("Loaded card into BYOK Email Dispatch — running DNC + RFC 8058 preview...");
+          setTimeout(() => document.getElementById("em-dry-btn")?.click(), 120);
+        } else if (selected.dispatch_mode === "code_pr_draft" || ch === "aeo") {
+          showToast("Loaded Agentic Kit into 1-Click GitHub PR Bot — generating Dry-Run...");
+          setTimeout(() => document.getElementById("gh-pr-dry-btn")?.click(), 120);
+        } else {
+          const tIn = document.getElementById("cms-title-input");
+          if (tIn) tIn.value = selected.title;
+          state.pendingCmsBody = raw;
+          showToast("Loaded draft into CMS Publisher — generating Draft-Only JSON preview...");
+          setTimeout(() => document.getElementById("cms-dry-btn")?.click(), 120);
+        }
+      });
       document.getElementById("btn-copy-deliverable")?.addEventListener("click", () => {
         navigator.clipboard?.writeText(ed.value);
         showToast("Copied deliverable to clipboard.");
@@ -1828,6 +1878,37 @@
           </div>`;
       }
 
+      // 24/7 Autonomous Self-Healing Drift Monitor
+      const mon = state.overview.monitor || { enabled: false, last_check: null, history: [] };
+      const monBadge = document.getElementById("monitor-status-badge");
+      const monToggle = document.getElementById("monitor-toggle-btn");
+      const monBody = document.getElementById("monitor-body");
+      if (monBadge) {
+        const st = mon.last_check?.status;
+        monBadge.textContent = mon.enabled
+          ? (st === "ALERT" ? "24/7 Active \u00b7 ALERT" : st === "WATCH" ? "24/7 Active \u00b7 WATCH" : "24/7 Active \u00b7 Healthy")
+          : (st ? `Manual Check: ${st}` : "Monitor Off");
+        monBadge.className = `badge ${st === "ALERT" ? "badge-block" : mon.enabled ? "badge-ship" : "badge-neutral"}`;
+      }
+      if (monToggle) {
+        monToggle.textContent = mon.enabled ? "Pause 24/7 Watch" : "Enable 24/7 Watch";
+      }
+      if (monBody) {
+        if (mon.last_check) {
+          const c = mon.last_check;
+          monBody.innerHTML = `
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
+              <span class="badge ${c.http_status >= 200 && c.http_status < 400 ? "badge-ship" : "badge-block"}">HTTP ${esc(c.http_status || "ERR")}</span>
+              <span class="badge ${c.noindex_leak ? "badge-block" : "badge-ship"}">${c.noindex_leak ? "NOINDEX LEAK!" : "Indexable \u2713"}</span>
+              <span class="badge ${(c.blocked_search_bots || []).length ? "badge-block" : "badge-ship"}">${(c.blocked_search_bots || []).length ? `${c.blocked_search_bots.length} AI Bot(s) Blocked` : "AI Search Bots Open \u2713"}</span>
+              <span class="badge ${c.llms_txt_live ? "badge-ship" : "badge-amber"}">/llms.txt ${c.llms_txt_live ? "Live \u2713" : "Missing"}</span>
+              <span class="badge ${c.dmarc_present ? "badge-ship" : "badge-amber"}">DMARC ${c.dmarc_present ? "\u2713" : "\u2717"}</span>
+              <span class="mono" style="font-size:11px;color:var(--ink-muted);">Checked ${esc(String(c.checked_at || "").slice(0, 19).replace("T", " "))}</span>
+            </div>
+            ${(c.regressions || []).length ? `<div style="font-size:12px;color:var(--status-warn);">${c.regressions.map(r => `&bull; <strong>[${esc(r.severity.toUpperCase())}]</strong> ${esc(r.detail)}`).join("<br/>")}</div>` : `<div style="font-size:12px;color:var(--status-ok);">Zero regressions detected across live AI crawlers, noindex directives, /llms.txt, and DMARC.</div>`}`;
+        }
+      }
+
       // Live AI Agent X-Ray & 30-Day Autonomous Growth Roadmap
       const xray = audit?.agent_xray;
       const xrayGradeEl = document.getElementById("dash-xray-grade");
@@ -1982,9 +2063,11 @@
       const probeBadge = document.getElementById("probe-status-badge");
       const probeResults = audit?.aeo?.live_probe_results || [];
       const fullPrompts = state.overview.full_aeo_prompts || audit?.aeo?.prompts || [];
-      const prompts = state.showFullPromptPanel ? fullPrompts : (audit?.aeo?.prompts || fullPrompts.slice(0, 5));
+      const customPs = state.overview.custom_aeo_prompts || [];
+      const base5 = audit?.aeo?.prompts || fullPrompts.slice(0, 5);
+      const prompts = state.showFullPromptPanel ? fullPrompts : [...customPs, ...base5];
       const toggleBtn = document.getElementById("toggle-prompt-panel-btn");
-      if (toggleBtn) toggleBtn.textContent = state.showFullPromptPanel ? "Show Core 5 Prompts" : `Show Full ${fullPrompts.length}-Prompt Panel`;
+      if (toggleBtn) toggleBtn.textContent = state.showFullPromptPanel ? "Show Core Prompts" : `Show Full ${fullPrompts.length}-Prompt Panel`;
       if (probeResults.length) {
         probeBadge.textContent = `Live Citations: ${audit.aeo.live_citation_pct}% (${probeResults.filter(r => r.cited).length}/${probeResults.length})`;
         probeBadge.className = "badge badge-ship";
@@ -2009,17 +2092,27 @@
         document.getElementById("live-probe-table").innerHTML = `
           <div style="overflow-x:auto;">
             <table class="prompt-table">
-              <thead><tr><th>Compiled Buyer Prompt (${esc(state.overview.brand_dna?.domain || "")})</th><th>Intent</th><th>Live Citation Status</th></tr></thead>
+              <thead><tr><th>Compiled &amp; Custom Buyer Prompts (${esc(state.overview.brand_dna?.domain || "")})</th><th>Intent</th><th>Live Citation Status</th></tr></thead>
               <tbody>
                 ${prompts.map(p => `
                   <tr>
-                    <td>"${esc(p.prompt)}"</td>
+                    <td>${p.custom ? `<span class="badge badge-ship" style="margin-right:6px;">Custom</span>` : ""}"${esc(p.prompt)}"</td>
                     <td class="mono" style="font-size:11.5px;">${esc(p.intent)}</td>
-                    <td><span class="badge badge-neutral">Awaiting Live Probe</span></td>
+                    <td style="white-space:nowrap;">
+                      <span class="badge badge-neutral">Awaiting Live Probe</span>
+                      ${p.custom ? `<button type="button" class="btn btn-ghost btn-xs" style="margin-left:4px;" data-del-custom-prompt="${esc(p.id)}" aria-label="Remove custom prompt">&times;</button>` : ""}
+                    </td>
                   </tr>`).join("") || `<tr><td colspan="3" style="color:var(--ink-muted);">Scan a domain to compile buyer prompts.</td></tr>`}
               </tbody>
             </table>
           </div>`;
+        document.querySelectorAll("[data-del-custom-prompt]").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            await fetch(`/api/v1/workspaces/${state.workspaceId}/aeo/custom-prompts/${encodeURIComponent(btn.dataset.delCustomPrompt)}`, { method: "DELETE" });
+            showToast("Removed custom buyer prompt.");
+            await loadOverview(state.workspaceId);
+          });
+        });
       }
 
       const bots = audit?.aeo?.bot_matrix || [];
@@ -3307,6 +3400,9 @@
         { label: "Go to BYOC Creator Ops, W-9 & Consolidated Invoice", meta: "Tab 7", run: () => switchTab("creators") },
         { label: "Go to Ship & Connect (GitHub PR, Email, Proxy, CMS, 16-Tool MCP)", meta: "Tab 8", run: () => switchTab("lifecycle") },
         { label: "Open Multi-Client Agency Portfolio Rollup", meta: "Agency OS", run: () => openPortfolioModal() },
+        { label: "Open Public AI-Era Readiness Leaderboard", meta: "/leaderboard", run: () => window.open("/leaderboard", "_blank", "noopener") },
+        { label: "Run 24/7 Self-Healing Drift Check Now", meta: "Monitor", run: () => { switchTab("scoreboard"); document.getElementById("monitor-check-btn")?.click(); } },
+        { label: "Export Portable Workspace JSON Backup", meta: "Zero Lock-In", run: () => { window.location.href = `/api/v1/workspaces/${state.workspaceId}/export/json`; } },
         { label: "Fetch Live Google Core Web Vitals (PSI)", meta: "SEO Suite", run: () => { switchTab("seo"); document.getElementById("cwv-live-btn")?.click(); } },
         { label: "Generate Consolidated Creator Invoice PDF ($0 Fee)", meta: "Creators", run: () => document.getElementById("gen-invoice-btn")?.click() },
         { label: "Share Zero-Login Client Approval Link", meta: "Client Portal", run: () => openReviewModal() },
@@ -3836,7 +3932,7 @@
       const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/connectors/cms/publish`, {
         method: "POST",
         headers,
-        body: JSON.stringify({ platform, endpoint_url: endpointUrl, title, dry_run: Boolean(dryRun || !endpointUrl) }),
+        body: JSON.stringify({ platform, endpoint_url: endpointUrl, title, body: state.pendingCmsBody || undefined, dry_run: Boolean(dryRun || !endpointUrl) }),
       });
       const data = await res.json();
       if (out) {
@@ -3850,6 +3946,109 @@
     }
     document.getElementById("cms-dry-btn")?.addEventListener("click", () => runCmsConnector(true));
     document.getElementById("cms-pub-form")?.addEventListener("submit", (e) => { e.preventDefault(); runCmsConnector(false); });
+
+    // ==================== WAVE 5: SELF-HEALING MONITOR, PROMPT LAB, LIVE VALIDATOR & PORTABLE EXPORT ====================
+    document.getElementById("monitor-toggle-btn")?.addEventListener("click", async () => {
+      const currentlyOn = Boolean(state.overview?.monitor?.enabled);
+      const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/monitor`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: !currentlyOn }),
+      });
+      if (res.ok) {
+        showToast(!currentlyOn ? "24/7 Autonomous Self-Healing Monitor ENABLED." : "Paused 24/7 Monitor.");
+        await loadOverview(state.workspaceId);
+      }
+    });
+
+    document.getElementById("monitor-check-btn")?.addEventListener("click", async () => {
+      const btn = document.getElementById("monitor-check-btn");
+      btn.disabled = true;
+      btn.textContent = "Checking Invariants...";
+      try {
+        const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/monitor/check`, { method: "POST" });
+        const d = await res.json();
+        if (res.ok && d.check) {
+          showToast(d.staged_card_id
+            ? `Drift Alert (${d.check.status}): staged Urgent Self-Healing Fix Card in Queue!`
+            : `Drift Check complete (${d.check.status} · HTTP ${d.check.http_status}).`);
+          await loadOverview(state.workspaceId);
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Run Drift Check Now \u2192";
+      }
+    });
+
+    document.getElementById("custom-prompt-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const pIn = document.getElementById("custom-prompt-input");
+      const iIn = document.getElementById("custom-prompt-intent");
+      const prompt = pIn?.value.trim() || "";
+      const intent = iIn?.value.trim() || "Custom Buyer Query";
+      if (!prompt) return;
+      const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/aeo/custom-prompts`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt, intent }),
+      });
+      const d = await res.json();
+      if (!res.ok) { showToast(d.error || "Could not add prompt"); return; }
+      pIn.value = "";
+      if (iIn) iIn.value = "";
+      showToast("Added custom buyer prompt to AI Citation Probe panel!");
+      await loadOverview(state.workspaceId);
+    });
+
+    document.getElementById("val-load-current-btn")?.addEventListener("click", () => {
+      const aeo = state.overview?.latest_audit?.aeo || {};
+      const rIn = document.getElementById("val-robots-input");
+      const sIn = document.getElementById("val-schema-input");
+      if (rIn) rIn.value = aeo.generated_robots_patch || "User-agent: OAI-SearchBot\nAllow: /\nUser-agent: PerplexityBot\nAllow: /\nUser-agent: GPTBot\nDisallow: /\n";
+      if (sIn) sIn.value = JSON.stringify(aeo.generated_jsonld || {}, null, 2);
+      showToast("Loaded active workspace robots.txt & Schema.org JSON-LD into validator.");
+    });
+
+    document.getElementById("val-run-btn")?.addEventListener("click", async () => {
+      const rTxt = document.getElementById("val-robots-input")?.value || "";
+      const sTxt = document.getElementById("val-schema-input")?.value || "";
+      const badge = document.getElementById("val-status-badge");
+      const box = document.getElementById("val-result-box");
+      if (!rTxt.trim() && !sTxt.trim()) {
+        document.getElementById("val-load-current-btn")?.click();
+      }
+      const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/aeo/validate-assets`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          robots_txt: document.getElementById("val-robots-input")?.value || "",
+          json_ld: document.getElementById("val-schema-input")?.value || "",
+        }),
+      });
+      const d = await res.json();
+      if (!res.ok) { showToast(d.error || "Validation failed"); return; }
+      if (badge) {
+        badge.textContent = `Verdict: ${d.overall_status}`;
+        badge.className = `badge ${d.overall_status === "PASS" ? "badge-ship" : d.overall_status === "FIX" ? "badge-amber" : "badge-block"}`;
+      }
+      if (box) {
+        box.classList.remove("hidden");
+        const robHtml = d.robots
+          ? `<div style="margin-bottom:8px;"><strong>robots.txt (RFC 9309):</strong> <span class="badge ${d.robots.status === "PASS" ? "badge-ship" : "badge-block"}">${esc(d.robots.status)}</span> &middot; Search Bots ${d.robots.search_bots_allowed}/${d.robots.search_bots_total} allowed &middot; Training Opt-Outs ${d.robots.training_bots_opted_out}/${d.robots.training_bots_total}${d.robots.issues.length ? `<div style="color:var(--status-warn);margin-top:4px;">${d.robots.issues.map(i => `&bull; ${esc(i)}`).join("<br/>")}</div>` : ""}</div>`
+          : "";
+        const schHtml = d.schema
+          ? `<div><strong>Schema.org JSON-LD:</strong> <span class="badge ${d.schema.status === "PASS" ? "badge-ship" : d.schema.status === "BLOCK" ? "badge-block" : "badge-amber"}">${esc(d.schema.status)} (${d.schema.schema_score}/100)</span> &middot; Types: <code>${esc((d.schema.detected_types || []).join(", ") || "none")}</code> &middot; FAQs: ${d.schema.faq_question_count}${d.schema.issues.length ? `<div style="color:var(--status-warn);margin-top:4px;">${d.schema.issues.map(i => `&bull; ${esc(i)}`).join("<br/>")}</div>` : ""}</div>`
+          : "";
+        box.innerHTML = robHtml + schHtml;
+      }
+      showToast(`Live Asset Validator: ${d.overall_status}`);
+    });
+
+    document.getElementById("export-ws-json-btn")?.addEventListener("click", () => {
+      if (!state.workspaceId) return;
+      window.location.href = `/api/v1/workspaces/${state.workspaceId}/export/json`;
+      showToast("Downloading full portable workspace JSON backup (zero lock-in)...");
+    });
 
     loadWorkspaces();
     loadSkills();

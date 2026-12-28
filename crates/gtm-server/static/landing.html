@@ -15,7 +15,7 @@
   <meta property="og:description" content="Drop your URL to run an AI Agent X-Ray, ship your 6-file Agentic Web Kit, battle competitors head-to-head, and run GTM at 0% markup." />
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary_large_image" />
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=5" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -127,9 +127,9 @@
       </a>
       <a href="#hero-url">AI X-Ray</a>
       <a href="#battle">AI Battle</a>
+      <a href="/leaderboard">Leaderboard</a>
       <a href="#verticals">Every Industry</a>
       <a href="#pillars">Flywheel</a>
-      <a href="#economics">ROI &amp; 0%</a>
       <a href="#pricing">Pricing</a>
       <span class="kindred-nav-right">
         <a href="/dashboard" class="kindred-signin">Command Center</a>
@@ -198,10 +198,10 @@
       <nav class="nav-links" aria-label="Primary navigation">
         <a href="#hero-url">AI X-Ray</a>
         <a href="#battle">AI Battle</a>
+        <a href="/leaderboard">Leaderboard</a>
         <a href="#verticals">Industries</a>
         <a href="#pillars">Flywheel</a>
         <a href="#economics">ROI &amp; 0%</a>
-        <a href="#creators">Creators</a>
         <a href="#pricing">Pricing</a>
       </nav>
 
@@ -274,6 +274,7 @@
               <span id="stage-cost-pill" class="badge badge-emerald">Cost: $0.0000</span>
               <button type="button" id="stage-download-kit" class="btn btn-ghost btn-xs">Download Fix Kit</button>
               <button type="button" id="stage-share-link" class="btn btn-ghost btn-xs">Copy Report Link</button>
+              <button type="button" id="stage-share-x" class="btn btn-ghost btn-xs">Share on X &nearr;</button>
               <a id="stage-claim-link" href="/dashboard" class="btn btn-dark btn-xs">Open Full Workspace <span class="arrow">&rarr;</span></a>
             </div>
           </div>
@@ -1102,7 +1103,7 @@ AI MANIFESTS: /llms.txt MISSING · /llms-full.txt MISSING · ai-business.json MI
             <div class="eyebrow eyebrow-dark">Guardrailed Backend For AI Agents</div>
             <h2 style="font-size:clamp(1.75rem,3vw,2.55rem);line-height:1.08;margin-bottom:14px;"><span class="g">Skip the dashboard whenever you want.</span> Drive Marqit from Claude, Cursor, or Codex.</h2>
             <p style="color:var(--ink-inverse-muted);margin:0 0 22px;">
-              Connect any MCP-capable coding agent to <code>POST /mcp</code> (16 live tools across Deep SEO Crawl, RAG Passage Grader, Citation Reverse-Engineering, GitHub PR Bot preview, Deliverability DNS, Signal Radar, and Agency Rollup) — while Marqit enforces spend caps, Anti-Slop gates, and human approval before anything ships.
+              Connect any MCP-capable coding agent to <code>POST /mcp</code> (18 live tools across Deep SEO Crawl, RAG Passage Grader, Live <code>robots.txt</code>/Schema Validator, GitHub PR Bot preview, Deliverability DNS, Signal Radar, Live Leaderboard, and Agency Rollup) — while Marqit enforces spend caps, Anti-Slop gates, and human approval before anything ships.
             </p>
             <div style="display:flex;gap:10px;flex-wrap:wrap;">
               <button type="button" id="copy-agent-cmd" class="btn btn-light">Copy Active Snippet</button>
@@ -1307,6 +1308,7 @@ AI MANIFESTS: /llms.txt MISSING · /llms-full.txt MISSING · ai-business.json MI
           <div class="footer-col">
             <h4>For Agents &amp; Devs</h4>
             <ul class="mono" style="font-size:12.5px;">
+              <li><a href="/leaderboard">/leaderboard (Live Index)</a></li>
               <li><a href="/llms.txt">/llms.txt</a></li>
               <li><a href="/llms-full.txt">/llms-full.txt</a></li>
               <li><a href="/.well-known/ai-business.json">/.well-known/ai-business.json</a></li>
@@ -1345,6 +1347,6 @@ AI MANIFESTS: /llms.txt MISSING · /llms-full.txt MISSING · ai-business.json MI
   </div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=5"></script>
 </body>
 </html>

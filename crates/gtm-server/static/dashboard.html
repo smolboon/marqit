@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Marqit | Command Center</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23111111'/%3E%3Cpath d='M8.5 23V11.5L15.5 19L23.5 10' stroke='%23FFFFFF' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Cpath d='M23.5 15V23' stroke='%23FFFFFF' stroke-opacity='0.42' stroke-width='2.4' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='23.5' cy='10' r='2.6' fill='%237DFFA8'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=5" />
 </head>
 <body data-page="dashboard">
   <header class="nav" id="site-nav">
@@ -217,6 +217,21 @@
         <div id="audit-history-view"></div>
       </div>
 
+      <!-- 24/7 AUTONOMOUS SELF-HEALING DRIFT MONITOR -->
+      <div class="card-box" style="margin-bottom:18px;">
+        <div class="cell-kicker">
+          <span>24/7 Autonomous Self-Healing Drift Monitor (AI Bot, Noindex &amp; DNS Guard)</span>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <span id="monitor-status-badge" class="badge badge-neutral">Monitor Off</span>
+            <button type="button" id="monitor-toggle-btn" class="btn btn-ghost btn-xs">Enable 24/7 Watch</button>
+            <button type="button" id="monitor-check-btn" class="btn btn-dark btn-xs">Run Drift Check Now &rarr;</button>
+          </div>
+        </div>
+        <div id="monitor-body" style="font-size:12.5px;color:var(--ink-muted);">
+          Monitors your live production domain for accidental <code>noindex</code> leaks, blocked AI search crawlers, dropped <code>/llms.txt</code>, or missing DMARC — automatically staging urgent Self-Healing Fix Cards in your Queue and alerting Slack/Discord.
+        </div>
+      </div>
+
       <!-- LIVE AI AGENT X-RAY, VERIFIED BADGE & 30-DAY GROWTH ROADMAP -->
       <div class="card-box" style="margin-bottom:18px;">
         <div class="cell-kicker">
@@ -268,17 +283,48 @@
         <div id="ai-beacon-body"></div>
       </div>
 
-      <!-- LIVE BYOK AI CITATION PROBE RUNNER -->
+      <!-- LIVE BYOK AI CITATION PROBE RUNNER + CUSTOM PROMPT LAB -->
       <div class="card-box" style="margin-bottom:18px;">
         <div class="cell-kicker">
-          <span>Live Multi-Engine AI Citation Probe (5 Core / 15 Full-Funnel Prompts)</span>
+          <span>Live Multi-Engine AI Citation Probe &amp; Custom Buyer Prompt Lab</span>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <button type="button" id="toggle-prompt-panel-btn" class="btn btn-ghost btn-xs">Show Full 15-Prompt Panel</button>
             <span id="probe-status-badge" class="badge badge-amber">Keyless Mode &middot; Add BYOK Key to Probe</span>
             <button type="button" id="run-live-probe-btn" class="btn btn-dark btn-xs">Run Live Citation Probe ($0 Fee)</button>
           </div>
         </div>
+        <form id="custom-prompt-form" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+          <label for="custom-prompt-input" class="sr-only">Add custom buyer prompt</label>
+          <input id="custom-prompt-input" class="dash-input" style="flex:1;min-width:240px;" placeholder="Add any exact buyer question to track (e.g. 'Best SOC2 email API for Node.js')..." required />
+          <input id="custom-prompt-intent" class="dash-input" style="width:170px;" placeholder="Intent (e.g. Buyer Shortlist)" />
+          <button type="submit" class="btn btn-ghost btn-sm">+ Add Prompt</button>
+        </form>
         <div id="live-probe-table"></div>
+      </div>
+
+      <!-- LIVE ROBOTS.TXT (14-BOT RFC 9309) & SCHEMA.ORG JSON-LD VALIDATOR PLAYGROUND -->
+      <div class="card-box" style="margin-bottom:18px;">
+        <div class="cell-kicker">
+          <span>Live robots.txt (14-Bot RFC 9309) &amp; Schema.org JSON-LD Playground Validator</span>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <span id="val-status-badge" class="badge badge-neutral">Ready to Lint</span>
+            <button type="button" id="val-load-current-btn" class="btn btn-ghost btn-xs">Load Workspace Kit</button>
+            <button type="button" id="val-run-btn" class="btn btn-dark btn-xs">Validate Live &rarr;</button>
+          </div>
+        </div>
+        <form id="asset-validator-form">
+          <div class="split-2" style="gap:12px;">
+            <div>
+              <label class="field-label" for="val-robots-input">robots.txt Candidate</label>
+              <textarea id="val-robots-input" class="textarea-box mono" style="min-height:110px;font-size:11.5px;" placeholder="User-agent: OAI-SearchBot&#10;Allow: /&#10;User-agent: GPTBot&#10;Disallow: /"></textarea>
+            </div>
+            <div>
+              <label class="field-label" for="val-schema-input">Schema.org JSON-LD Candidate</label>
+              <textarea id="val-schema-input" class="textarea-box mono" style="min-height:110px;font-size:11.5px;" placeholder='{"@context":"https://schema.org","@type":"Organization","name":"YourBrand","url":"https://yourdomain.com"}'></textarea>
+            </div>
+          </div>
+        </form>
+        <div id="val-result-box" class="hidden" style="margin-top:12px;padding:12px 14px;border-radius:12px;background:var(--bg-canvas);border:1px solid var(--line);font-size:12.5px;"></div>
       </div>
 
       <div class="split-55-45">
@@ -666,7 +712,11 @@
           <span class="badge badge-ship" style="margin-bottom:6px;">Agency OS &middot; Multi-Client Executive Rollup</span>
           <h3 id="portfolio-modal-title" style="font-size:21px;">Client Workspace Portfolio</h3>
         </div>
-        <button type="button" id="portfolio-modal-close" class="btn btn-ghost btn-sm">Close</button>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <a href="/leaderboard" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Public Leaderboard &nearr;</a>
+          <button type="button" id="export-ws-json-btn" class="btn btn-ghost btn-sm">Export JSON Backup &darr;</button>
+          <button type="button" id="portfolio-modal-close" class="btn btn-ghost btn-sm">Close</button>
+        </div>
       </div>
       <div id="portfolio-modal-body"></div>
     </div>
@@ -790,6 +840,6 @@
   </div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=5"></script>
 </body>
 </html>
