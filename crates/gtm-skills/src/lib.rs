@@ -54,7 +54,7 @@ pub fn execute_skill_keyless(
         ),
         "creator-brief-builder" | "ugc-ad-gate-producer" => (
             format!("Launch 3-Hook Creator & UGC Brief for {brand}"),
-            "Passionfroot-style voice-respecting creator brief + $0.67/clip AI pre-test hooks + mandatory FTC #ad clause.".into(),
+            "Voice-respecting creator brief + $0.67/clip AI pre-test hooks + mandatory FTC #ad clause.".into(),
             format!(
                 "## Creator Brief: {brand} ({domain})\n\n- **Core Why:** Show real {} buyers how {brand} fixes a concrete bottleneck in under 30 seconds.\n- **3s Hook A (Pain + Proof):** \"We ran {brand} on our live URL and spotted why AI search skipped us.\"\n- **3s Hook B (Economics):** \"One workflow replacing five disconnected subscriptions at 0% data markup.\"\n- **Creative Freedom:** Speak in your own words; zero robotic script reads.\n- **Compliance (Hard Gate):** Place `#ad` above the fold + enable native Paid Partnership toggle. Synthetic pre-tests require NY GBL 396-b on-screen label.",
                 dna.business_model.as_label()
@@ -69,7 +69,7 @@ pub fn execute_skill_keyless(
         ),
         "cold-outbound-sequencer" => (
             format!("<55w Signal-Backed Outbound Opener ({brand})"),
-            "4-part Tom Osman opener: dated observation + specific fact + proof slot + single low-pressure ask.".into(),
+            "4-part signal-backed opener: dated observation + specific fact + proof slot + single low-pressure ask.".into(),
             format!(
                 "Subject: quick note on your robots.txt\n\nSaw your pricing page update on `{domain}` today — raw HTML looks clean, though `OAI-SearchBot` has no explicit allow rule yet.\n\nWe built {brand} to automate that exact AEO + technical SEO check for {} teams.\n\nWorth sending a 60-second teardown?\n\n*(Pre-flight check: verify recipient is non-catch-all Valid, <30d fresh, and not in DNC before sending.)*",
                 dna.business_model.as_label()
@@ -91,8 +91,8 @@ pub fn execute_skill_keyless(
             ),
         ),
         _ => (
-            format!("{} — Ready Deliverable for {brand}", def.name),
-            format!("Compiled from {} ({}). Keyless deterministic execution.", def.source_attribution, def.category.label()),
+            format!("{} for {brand}", def.name),
+            format!("{} deliverable grounded in your Brand DNA ({}). Ready to inspect and approve.", def.category.label(), def.slug),
             format!(
                 "## {} ({brand} / `{domain}`)\n\n- **Pillar:** {}\n- **Routing Scope:** {}\n- **Grounded Positioning:** {}\n- **Target ICP:** {}\n- **Observed Stack:** {}\n- **Source Lineage:** `{}`\n\n### Next Concrete Action\nReview this staged artifact in the Autopilot Queue, edit any brand-specific details if needed, and press `1` to approve into the reversible grace buffer.",
                 def.name,

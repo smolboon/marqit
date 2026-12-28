@@ -3,137 +3,169 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>AutopilotGTM — Command Center</title>
+  <title>AutopilotGTM | Command Center</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2310110F'/%3E%3Cpath d='M8 22C10.5 13 17.5 9.5 24 10' stroke='%23EB6928' stroke-width='2.6' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='23.5' cy='10.2' r='3' fill='%233DDC97'/%3E%3Ccircle cx='10.5' cy='21.5' r='2' fill='%23FBFBF8'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body data-page="dashboard">
-  <header class="nav">
-    <div class="nav-inner" style="width:min(1380px, 100% - 32px);">
-      <div style="display:flex;align-items:center;gap:12px;">
-        <a href="/" class="brand-mark">
-          <span class="brand-glyph">AG</span>
+  <header class="nav" id="site-nav">
+    <div class="nav-inner nav-inner-wide dash-nav-row">
+      <div class="nav-brand-group">
+        <a href="/" class="brand-mark" title="Back to Landing Page">
+          <svg class="brand-svg" viewBox="0 0 32 32" aria-hidden="true">
+            <rect width="32" height="32" rx="8" fill="#10110F"/>
+            <path d="M8 22C10.5 13 17.5 9.5 24 10" stroke="#EB6928" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+            <circle cx="23.5" cy="10.2" r="3" fill="#3DDC97"/>
+            <circle cx="10.5" cy="21.5" r="2" fill="#FBFBF8"/>
+          </svg>
           <span>AutopilotGTM</span>
         </a>
-        <select id="workspace-select" style="font-family:var(--font-mono);font-size:12.5px;padding:6px 10px;border-radius:8px;border:1px solid var(--line-strong);background:var(--bg-card);"></select>
+        <label for="workspace-select" class="sr-only">Active workspace</label>
+        <select id="workspace-select" class="dash-select"></select>
       </div>
 
-      <form id="dash-scan-form" style="display:flex;gap:6px;flex:1;max-width:380px;">
-        <input id="dash-scan-input" type="text" placeholder="Scan any URL (e.g. linear.app)..." style="flex:1;padding:7px 11px;border-radius:9px;border:1px solid var(--line-strong);font-family:var(--font-mono);font-size:12.5px;" />
-        <button type="submit" class="btn btn-dark btn-sm">Scan</button>
+      <form id="dash-scan-form" class="dash-scan-form">
+        <label for="dash-scan-input" class="sr-only">Scan a company URL</label>
+        <input id="dash-scan-input" class="dash-input" type="text" inputmode="url" placeholder="Scan any URL (e.g. linear.app)..." />
+        <button type="submit" id="dash-scan-btn" class="btn btn-dark btn-sm">Scan</button>
       </form>
 
       <div class="nav-actions">
         <span id="dash-wallet-pill" class="badge badge-emerald">$2.0000 &middot; 0% Markup</span>
+        <button type="button" id="hotkey-help-btn" class="btn btn-ghost btn-sm nav-desktop-only" title="Keyboard shortcuts (?)">?</button>
         <button type="button" id="kill-switch-btn" class="btn btn-danger btn-sm" title="Shortcut: Shift+Esc">Pause Autopilot</button>
       </div>
     </div>
   </header>
 
   <main class="dash-shell">
-    <div id="halted-banner" class="card-box hidden" style="background:var(--accent-alert-tint);border-color:var(--accent-alert);margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;gap:12px;">
+    <div id="halted-banner" class="halted-banner hidden" role="alert">
       <div>
-        <strong style="color:var(--accent-alert);">KILL SWITCH ACTIVE — AUTOPILOT HALTED</strong>
-        <span style="font-size:13.5px;margin-left:8px;">All queued grace buffers were returned safely to Pending Review. Zero external writes can fire.</span>
+        <strong style="color:var(--accent-alert);">KILL SWITCH ACTIVE &middot; AUTOPILOT HALTED</strong>
+        <span style="font-size:13.5px;margin-left:8px;color:var(--ink-primary);">All queued grace buffers were returned safely to Pending Review. Zero external writes can fire.</span>
       </div>
       <button type="button" id="resume-autopilot-btn" class="btn btn-emerald btn-sm">Resume Autopilot</button>
     </div>
 
     <!-- 6-SURFACE COMMAND CENTER TABS -->
-    <div class="dash-tabs" role="tablist">
-      <button type="button" class="dash-tab active" data-tab="queue">1. Autopilot Queue <span id="tab-queue-count" class="badge badge-coral" style="margin-left:5px;">0</span></button>
-      <button type="button" class="dash-tab" data-tab="scoreboard">2. Growth Scoreboard</button>
-      <button type="button" class="dash-tab" data-tab="brand">3. Brand DNA Vault</button>
-      <button type="button" class="dash-tab" data-tab="skills">4. 48 Marketing Skills</button>
-      <button type="button" class="dash-tab" data-tab="creators">5. Creator &amp; UGC Hub</button>
-      <button type="button" class="dash-tab" data-tab="lifecycle">6. Lifecycle, Policy &amp; MCP</button>
+    <div class="dash-tabs" role="tablist" aria-label="Command Center sections">
+      <button type="button" class="dash-tab active" role="tab" aria-selected="true" data-tab="queue">1. Autopilot Queue <span id="tab-queue-count" class="badge badge-coral" style="margin-left:5px;">0</span></button>
+      <button type="button" class="dash-tab" role="tab" aria-selected="false" data-tab="scoreboard">2. Growth Scoreboard</button>
+      <button type="button" class="dash-tab" role="tab" aria-selected="false" data-tab="brand">3. Brand DNA Vault</button>
+      <button type="button" class="dash-tab" role="tab" aria-selected="false" data-tab="skills">4. 48 Marketing Skills</button>
+      <button type="button" class="dash-tab" role="tab" aria-selected="false" data-tab="creators">5. Creator &amp; UGC Hub</button>
+      <button type="button" class="dash-tab" role="tab" aria-selected="false" data-tab="lifecycle">6. Lifecycle, Policy &amp; MCP</button>
     </div>
 
     <!-- TAB 1: LINEAR-SPEED AUTOPILOT TRIAGE QUEUE -->
-    <section id="panel-queue" class="dash-panel">
-      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;">
-        <div class="mono" style="font-size:12px;color:var(--ink-muted);">
-          Hotkeys: <span class="kbd">J</span>/<span class="kbd">K</span> move &middot;
-          <span class="kbd">1</span> Approve &middot;
-          <span class="kbd">2</span> Reject &middot;
-          <span class="kbd">H</span> Snooze &middot;
-          <span class="kbd">Z</span> Undo &middot;
-          <span class="kbd">Shift+A</span> Batch SHIP &middot;
-          <span class="kbd">Shift+Esc</span> Kill Switch
+    <section id="panel-queue" class="dash-panel" role="tabpanel">
+      <div class="queue-toolbar">
+        <div>
+          <div class="queue-filters" id="queue-filter-bar">
+            <button type="button" class="chip active" data-qfilter="all">All</button>
+            <button type="button" class="chip" data-qfilter="pending">Pending</button>
+            <button type="button" class="chip" data-qfilter="approved">Approved</button>
+            <button type="button" class="chip" data-qfilter="snoozed">Snoozed</button>
+            <button type="button" class="chip" data-qfilter="rejected">Rejected</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap;">
+            <span id="queue-progress-label" class="mono" style="font-size:11.5px;color:var(--ink-muted);">0 of 0 triaged</span>
+            <div class="meter-track" style="width:140px;height:6px;"><div id="queue-progress-bar" class="meter-fill emerald" style="width:0%;"></div></div>
+            <span class="mono nav-desktop-only" style="font-size:11.5px;color:var(--ink-muted);">
+              <span class="kbd">J</span>/<span class="kbd">K</span> move &middot;
+              <span class="kbd">1</span> Approve &middot;
+              <span class="kbd">2</span> Reject &middot;
+              <span class="kbd">H</span> Snooze &middot;
+              <span class="kbd">Z</span> Undo &middot;
+              <span class="kbd">?</span> Help
+            </span>
+          </div>
         </div>
-        <div style="display:flex;gap:8px;">
-          <button type="button" id="run-mission-btn" class="btn btn-coral btn-sm">Run 5-Pillar Flagship Mission</button>
-          <button type="button" id="batch-approve-btn" class="btn btn-emerald btn-sm">Batch Approve All SHIP (Shift+A)</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="run-mission-btn" class="btn btn-coral btn-sm">Run 5-Pillar Mission</button>
+          <button type="button" id="batch-approve-btn" class="btn btn-emerald btn-sm">Batch Approve SHIP (Shift+A)</button>
         </div>
       </div>
 
       <div class="triage-split">
         <div id="queue-list" class="queue-list"></div>
         <div id="queue-detail" class="detail-pane">
-          <p style="color:var(--ink-muted);">Select an action card on the left to inspect and triage.</p>
+          <p style="color:var(--ink-muted);">Select an action card on the left to inspect, edit, copy, or approve.</p>
         </div>
       </div>
     </section>
 
     <!-- TAB 2: UNIFIED GROWTH SCOREBOARD & RECEIPTS -->
-    <section id="panel-scoreboard" class="dash-panel hidden">
+    <section id="panel-scoreboard" class="dash-panel hidden" role="tabpanel">
       <div class="kpi-grid" id="scoreboard-kpis"></div>
-      <div style="display:grid;grid-template-columns:1.1fr 0.9fr;gap:18px;" class="ladder-grid">
+      <div class="split-55-45">
         <div class="card-box">
-          <div class="cell-kicker"><span>14-Bot RFC 9309 AI Crawler Matrix</span><span class="badge badge-neutral">L1 Deterministic</span></div>
-          <div id="bot-matrix-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;"></div>
+          <div class="cell-kicker"><span>14-Bot AI &amp; Search Crawler Matrix</span><span class="badge badge-neutral">L1 Deterministic</span></div>
+          <div id="bot-matrix-grid"></div>
         </div>
         <div class="card-box">
           <div class="cell-kicker"><span>Live Thermal Cost Receipt (0% Markup)</span><span id="receipt-total-badge" class="badge badge-emerald">$0.0000</span></div>
           <div id="dash-receipt-lines" class="mono" style="font-size:12px;"></div>
-          <hr style="border:none;border-top:1px solid var(--line);margin:16px 0;" />
-          <div class="cell-kicker"><span>SHA-256 Hash-Chained Action Receipts</span><span class="badge badge-violet">Tamper-Evident</span></div>
+          <hr style="border:none;border-top:1px solid var(--line);margin:18px 0;" />
+          <div class="cell-kicker"><span>SHA-256 Hash-Chained Action Receipts</span><span id="receipt-chain-badge" class="badge badge-violet">Tamper-Evident</span></div>
           <div id="dash-audit-receipts" class="mono" style="font-size:11.5px;"></div>
         </div>
       </div>
     </section>
 
     <!-- TAB 3: BRAND DNA VAULT & ANTI-SLOP VOICE SANDBOX -->
-    <section id="panel-brand" class="dash-panel hidden">
-      <div style="display:grid;grid-template-columns:1.05fr 0.95fr;gap:18px;" class="ladder-grid">
+    <section id="panel-brand" class="dash-panel hidden" role="tabpanel">
+      <div class="split-55-45">
         <div class="card-box">
           <div class="cell-kicker"><span>10-Domain Brand DNA Vault</span><span id="dna-version-badge" class="badge badge-violet">v1</span></div>
           <div id="dna-vault-body"></div>
         </div>
         <div class="card-box">
           <div class="cell-kicker"><span>Live Rung-1 Brand Voice &amp; Anti-Slop Linter</span><span class="badge badge-emerald">Pure Rust</span></div>
-          <p style="font-size:13px;color:var(--ink-secondary);margin-top:0;">
-            Test any copy against the 6 banned AI tells, 18+ structural slop clichés, Brand DNA banned terms, and platform rules before publishing.
+          <p style="font-size:13px;color:var(--ink-secondary);margin:0 0 10px;">
+            Test any draft against AI clichés, Brand DNA banned terms, word-count limits, and community non-autopost rules before publishing.
           </p>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
+            <button type="button" class="chip" data-lint-preset="slop">Load AI Slop Sample</button>
+            <button type="button" class="chip" data-lint-preset="clean">Load Clean Founder Copy</button>
+            <button type="button" class="chip" data-lint-preset="long_email">Load Bloated Cold Email</button>
+          </div>
+          <label for="voice-sandbox-input" class="sr-only">Draft copy to check</label>
           <textarea id="voice-sandbox-input" class="textarea-box" style="min-height:130px;">In today's fast-paced digital landscape, let's delve into how to supercharge your game-changing workflow. It's not just software. No stress, no friction, no limits.</textarea>
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;">
-            <select id="voice-sandbox-channel" style="padding:6px 10px;border-radius:8px;border:1px solid var(--line-strong);font-family:var(--font-mono);font-size:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;">
+            <select id="voice-sandbox-channel" class="dash-select" style="max-width:none;">
               <option value="seo">SEO / Landing</option>
-              <option value="cold_email">Cold Email (&lt;=75w)</option>
+              <option value="cold_email">Cold Email (&le;75w)</option>
               <option value="reddit">Reddit (CopyAndOpen)</option>
             </select>
             <button type="button" id="voice-sandbox-btn" class="btn btn-dark btn-sm">Run Rust Gate Check</button>
           </div>
-          <div id="voice-sandbox-result" style="margin-top:12px;"></div>
+          <div id="voice-sandbox-result" style="margin-top:14px;"></div>
         </div>
       </div>
     </section>
 
     <!-- TAB 4: 48 COMPILED MARKETING SKILLS LAUNCHER -->
-    <section id="panel-skills" class="dash-panel hidden">
-      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;">
-        <input id="skill-search" type="text" placeholder="Filter 48 compiled skills by name, pillar, or source repo..." style="flex:1;min-width:240px;max-width:440px;padding:8px 12px;border-radius:10px;border:1px solid var(--line-strong);font-size:13.5px;" />
+    <section id="panel-skills" class="dash-panel hidden" role="tabpanel">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
+        <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:240px;max-width:520px;">
+          <label for="skill-search" class="sr-only">Filter compiled skills</label>
+          <input id="skill-search" class="dash-input" type="text" placeholder="Filter 48 compiled skills by name, slug, or pillar..." style="padding:8px 12px;font-size:13.5px;font-family:var(--font-sans);" />
+          <span id="skills-count-label" class="mono" style="font-size:11.5px;color:var(--ink-muted);white-space:nowrap;">48 / 48</span>
+        </div>
         <div id="skill-category-pills" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
       </div>
       <div id="skills-grid" class="skills-grid"></div>
     </section>
 
-    <!-- TAB 5: CREATOR & UGC HUB (Passionfroot x Treg) -->
-    <section id="panel-creators" class="dash-panel hidden">
-      <div style="display:grid;grid-template-columns:1.15fr 0.85fr;gap:18px;" class="ladder-grid">
+    <!-- TAB 5: CREATOR & UGC HUB -->
+    <section id="panel-creators" class="dash-panel hidden" role="tabpanel">
+      <div class="escrow-strip" id="dash-escrow-strip"></div>
+      <div class="split-60-40">
         <div>
           <div class="card-box" style="margin-bottom:16px;">
-            <div class="cell-kicker"><span>Matched Creator Storefronts (0% Escrow Markup)</span><span id="escrow-balance-badge" class="badge badge-emerald">Escrow: $0</span></div>
-            <div id="dash-creators-list" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;"></div>
+            <div class="cell-kicker"><span>Matched Creator Storefronts (Illustrative Catalog)</span><span id="escrow-balance-badge" class="badge badge-emerald">0% Escrow Markup</span></div>
+            <div id="dash-creators-list" class="creators-2col"></div>
           </div>
           <div class="card-box">
             <div class="cell-kicker"><span>Active Creator Deals &amp; State Machine</span><span class="badge badge-neutral">Double-Entry Ledger</span></div>
@@ -148,31 +180,60 @@
     </section>
 
     <!-- TAB 6: LIFECYCLE BLUEPRINTS, DNC, POLICY & LIVE MCP -->
-    <section id="panel-lifecycle" class="dash-panel hidden">
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;" class="ladder-grid">
+    <section id="panel-lifecycle" class="dash-panel hidden" role="tabpanel">
+      <div class="split-2">
         <div class="card-box">
-          <div class="cell-kicker"><span>4 Clean-Room Lifecycle Blueprints (Mautic-Inspired)</span><span class="badge badge-emerald">Zero-Config</span></div>
+          <div class="cell-kicker"><span>4 Zero-Config Lifecycle Blueprints</span><span class="badge badge-emerald">Clean-Room Rust</span></div>
           <div id="dash-blueprints-list"></div>
         </div>
         <div>
           <div class="card-box" style="margin-bottom:16px;">
             <div class="cell-kicker"><span>Fail-Closed DNC Suppression &amp; Trust Policy</span><span class="badge badge-amber">RFC 8058 Ready</span></div>
             <form id="dnc-form" style="display:flex;gap:8px;margin-bottom:12px;">
-              <input id="dnc-email-input" type="email" placeholder="suppress@company.com" required style="flex:1;padding:7px 10px;border-radius:8px;border:1px solid var(--line-strong);font-family:var(--font-mono);font-size:12.5px;" />
+              <label for="dnc-email-input" class="sr-only">Email address to suppress</label>
+              <input id="dnc-email-input" class="dash-input" type="email" placeholder="suppress@company.com" required />
               <button type="submit" class="btn btn-dark btn-sm">Add to DNC</button>
             </form>
             <div id="policy-controls"></div>
           </div>
-          <div class="card-box" style="background:var(--bg-dark);color:var(--ink-inverse);">
-            <div class="cell-kicker" style="color:rgba(251,251,248,0.6);"><span>Live Embedded MCP Server (POST /mcp)</span><button type="button" id="dash-test-mcp" class="btn btn-emerald btn-sm">Call tools/list</button></div>
-            <pre id="dash-mcp-output" class="code-diff" style="margin:0;background:transparent;padding:4px 0;max-height:240px;">Click "Call tools/list" to inspect live JSON-RPC 2.0 MCP tools exposed by gtm-server.</pre>
+          <div class="card-box card-box-dark">
+            <div class="cell-kicker" style="color:var(--ink-inverse-muted);">
+              <span>Live Embedded MCP Server (POST /mcp)</span>
+              <div style="display:flex;gap:6px;">
+                <button type="button" id="dash-test-mcp-init" class="btn btn-ghost-dark btn-xs">initialize</button>
+                <button type="button" id="dash-test-mcp" class="btn btn-emerald btn-xs">tools/list</button>
+              </div>
+            </div>
+            <pre id="dash-mcp-output" class="code-diff" style="margin:0;background:transparent;padding:4px 0;max-height:260px;">Click "tools/list" or "initialize" to inspect the live JSON-RPC 2.0 MCP server exposed by gtm-server.</pre>
           </div>
         </div>
       </div>
     </section>
   </main>
 
-  <div id="toast" class="toast hidden"></div>
+  <!-- KEYBOARD SHORTCUTS MODAL -->
+  <div id="hotkey-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="hotkey-modal-title">
+    <div class="modal-card" style="width:min(480px, 100%);">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <h3 id="hotkey-modal-title" style="font-size:22px;">Linear-Speed Triage Shortcuts</h3>
+        <button type="button" id="hotkey-modal-close" class="btn btn-ghost btn-sm">Close</button>
+      </div>
+      <div class="mono" style="font-size:12.5px;display:flex;flex-direction:column;gap:8px;">
+        <div class="receipt-row"><span>Next / Previous Queue Card</span><span><span class="kbd">J</span> / <span class="kbd">K</span></span></div>
+        <div class="receipt-row"><span>Approve &amp; Stage (45s undo buffer)</span><span><span class="kbd">1</span></span></div>
+        <div class="receipt-row"><span>Reject Selected Card</span><span><span class="kbd">2</span></span></div>
+        <div class="receipt-row"><span>Snooze 48 Hours</span><span><span class="kbd">H</span></span></div>
+        <div class="receipt-row"><span>Undo Last Approval</span><span><span class="kbd">Z</span></span></div>
+        <div class="receipt-row"><span>Batch Approve Verified SHIP Cards</span><span><span class="kbd">Shift+A</span></span></div>
+        <div class="receipt-row" style="border-bottom:none;"><span>Global Kill Switch (Works Anywhere)</span><span><span class="kbd">Shift+Esc</span></span></div>
+      </div>
+      <p style="font-size:12.5px;color:var(--ink-muted);margin:12px 0 0;">
+        Triage keys only fire while the Autopilot Queue tab is active and no text box is focused.
+      </p>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   <script src="/static/app.js"></script>
 </body>
 </html>
