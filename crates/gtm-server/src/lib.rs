@@ -32,6 +32,21 @@ const HANDS_SHEET_WEBP: &[u8] = include_bytes!("../static/hands-sheet.webp");
 #[derive(Clone)]
 pub struct AppState {
     pub engine: Arc<AutopilotEngine>,
+    pub public_base_url: String,
+}
+
+impl AppState {
+    pub fn new(engine: Arc<AutopilotEngine>, public_base_url: impl Into<String>) -> Self {
+        let base = public_base_url.into().trim_end_matches('/').to_string();
+        Self {
+            engine,
+            public_base_url: if base.is_empty() {
+                "https://marqit.si".into()
+            } else {
+                base
+            },
+        }
+    }
 }
 
 struct ApiError(GtmError);
@@ -161,8 +176,10 @@ async fn hands_sheet_webp() -> Response {
         .into_response()
 }
 
-async fn llms_txt() -> Response {
-    let body = r#"# Marqit
+async fn llms_txt(State(state): State<AppState>) -> Response {
+    let base = &state.public_base_url;
+    let body = format!(
+        r#"# Marqit
 > Rust-powered autonomous Marketing, Go-To-Market (GTM), Answer Engine Optimization (AEO), Technical & Programmatic SEO, and Creator/UGC platform at 0% data markup.
 
 ## Core Engines
@@ -173,11 +190,13 @@ async fn llms_txt() -> Response {
 - Clean-Room Lifecycle Engine (`gtm-autopilot`): 4 zero-config blueprints (Welcome, Activation, Winback, Creator Nurture), BotRatioFilter, fail-closed DNC, and RFC 8058 one-click unsubscribe.
 
 ## Entry Points & Agent Bootstrap
-- Free Ungated URL Audit: `POST /api/audit/instant` with `{"url": "yourcompany.com"}`
-- Command Center UI: `GET /dashboard`
-- Streamable HTTP MCP Endpoint: `POST /mcp` (JSON-RPC 2.0; `initialize`, `tools/list`, `tools/call`; Tier-2 publish/send/spend disabled by default)
+- Canonical URL: `{base}/`
+- Free Ungated URL Audit: `POST {base}/api/audit/instant` with `{{"url": "yourcompany.com"}}`
+- Command Center UI: `GET {base}/dashboard`
+- Streamable HTTP MCP Endpoint: `POST {base}/mcp` (JSON-RPC 2.0; `initialize`, `tools/list`, `tools/call`; Tier-2 publish/send/spend disabled by default)
 - Pricing Tiers: Free Audit ($0) | Starter ($79/mo) | Growth Autopilot ($199/mo) | Scale ($499/mo) — BYOK unmetered at $0 platform fee.
-"#;
+"#
+    );
     (
         [(header::CONTENT_TYPE, "text/markdown; charset=utf-8")],
         body,
@@ -185,24 +204,30 @@ async fn llms_txt() -> Response {
         .into_response()
 }
 
-async fn robots_txt() -> Response {
-    let body = "User-agent: OAI-SearchBot\nAllow: /\n\n\
-                User-agent: PerplexityBot\nAllow: /\n\n\
-                User-agent: Claude-SearchBot\nAllow: /\n\n\
-                User-agent: ChatGPT-User\nAllow: /\n\n\
-                User-agent: *\nAllow: /\nDisallow: /api/\n\n\
-                # Machine-readable LLM manifest: /llms.txt\n\
-                Sitemap: http://127.0.0.1:3000/sitemap.xml\n";
+async fn robots_txt(State(state): State<AppState>) -> Response {
+    let base = &state.public_base_url;
+    let body = format!(
+        "User-agent: OAI-SearchBot\nAllow: /\n\n\
+         User-agent: PerplexityBot\nAllow: /\n\n\
+         User-agent: Claude-SearchBot\nAllow: /\n\n\
+         User-agent: ChatGPT-User\nAllow: /\n\n\
+         User-agent: *\nAllow: /\nDisallow: /api/\n\n\
+         # Machine-readable LLM manifest: {base}/llms.txt\n\
+         Sitemap: {base}/sitemap.xml\n"
+    );
     ([(header::CONTENT_TYPE, "text/plain; charset=utf-8")], body).into_response()
 }
 
-async fn sitemap_xml() -> Response {
-    let body = r#"<?xml version="1.0" encoding="UTF-8"?>
+async fn sitemap_xml(State(state): State<AppState>) -> Response {
+    let base = &state.public_base_url;
+    let body = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>http://127.0.0.1:3000/</loc><priority>1.0</priority></url>
-  <url><loc>http://127.0.0.1:3000/dashboard</loc><priority>0.8</priority></url>
-  <url><loc>http://127.0.0.1:3000/llms.txt</loc><priority>0.7</priority></url>
-</urlset>"#;
+  <url><loc>{base}/</loc><priority>1.0</priority></url>
+  <url><loc>{base}/dashboard</loc><priority>0.8</priority></url>
+  <url><loc>{base}/llms.txt</loc><priority>0.7</priority></url>
+</urlset>"#
+    );
     ([(header::CONTENT_TYPE, "application/xml; charset=utf-8")], body).into_response()
 }
 
@@ -683,7 +708,7 @@ mod tests {
         let db = DbPool::open_in_memory().expect("db");
         let engine = Arc::new(AutopilotEngine::new(db, SsrfPolicy::default()));
         engine.ensure_default_workspace().expect("seed");
-        build_router(AppState { engine })
+        build_router(AppState::new(engine, "https://marqit.si"))
     }
 
     #[tokio::test]

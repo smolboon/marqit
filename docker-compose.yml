@@ -1,0 +1,36 @@
+services:
+  marqit:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: marqit-server
+    restart: unless-stopped
+    environment:
+      GTM_BIND: "0.0.0.0:3000"
+      GTM_DB_PATH: "/data/gtm.sqlite3"
+      GTM_BASE_URL: "https://marqit.si"
+      RUST_LOG: "info,tower_http=info"
+    volumes:
+      - marqit_data:/data
+    expose:
+      - "3000"
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: marqit-caddy
+    restart: unless-stopped
+    depends_on:
+      - marqit
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  marqit_data:
+  caddy_data:
+  caddy_config:

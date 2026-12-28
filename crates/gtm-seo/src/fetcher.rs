@@ -17,7 +17,7 @@ static FONT_FAMILY_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)family=([A-Za-z0-9+_-]+)").expect("valid regex")
 });
 
-const USER_AGENT: &str = "Mozilla/5.0 (compatible; Marqit-Bot/1.0; +https://marqit.ai/bot)";
+const USER_AGENT: &str = "Mozilla/5.0 (compatible; Marqit-Bot/1.0; +https://marqit.si/bot)";
 
 async fn verify_host_ips(url: &Url, policy: &SsrfPolicy) -> GtmResult<()> {
     if policy.allow_loopback_for_tests {
