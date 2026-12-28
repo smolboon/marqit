@@ -47,6 +47,8 @@ cat > "$WORKER_DIR/worker.config.json" <<EOF
     "notFoundHandling": "none",
     "runWorkerFirst": [
       "/api/*",
+      "/audit/*",
+      "/brief/*",
       "/mcp",
       "/health",
       "/llms.txt",

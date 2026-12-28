@@ -446,6 +446,17 @@ impl AutopilotEngine {
                 card.receipt_hash = Some(rec.receipt_hash.clone());
                 receipt = Some(rec);
             }
+            "finalize" => {
+                if policy.is_halted() {
+                    return Err(GtmError::AutopilotHalted(
+                        "Autopilot is halted by Kill Switch.".into(),
+                    ));
+                }
+                let next = card.state.try_transition(CardState::Published)?;
+                card.state = next;
+                card.execute_after = None;
+                card.updated_at = Utc::now();
+            }
             "undo" => {
                 let next = card.state.try_transition(CardState::PendingReview)?;
                 card.state = next;
@@ -533,16 +544,43 @@ impl AutopilotEngine {
         Ok(card)
     }
 
-    /// Flagship 5-Pillar Autopilot Mission (`aeo_gap_to_full_funnel_v1`):
-    /// Chains AEO -> pSEO Comparison -> Creator Brief -> Community Radar -> Lifecycle Blueprint.
+    /// Flagship & Goal-Based Playbooks:
+    /// Chains tailored multi-pillar skills straight into the Autopilot Queue.
     pub fn run_flagship_mission(&self, workspace_id: Uuid) -> GtmResult<Vec<ActionCard>> {
-        let steps = [
-            "aeo-citation-probe",
-            "comparison-page-builder",
-            "creator-brief-builder",
-            "community-intent-radar",
-            "lifecycle-blueprint-compile",
-        ];
+        self.run_playbook(workspace_id, "flagship")
+    }
+
+    pub fn run_playbook(&self, workspace_id: Uuid, playbook: &str) -> GtmResult<Vec<ActionCard>> {
+        let steps: &[&str] = match playbook {
+            "aeo_fix" => &[
+                "aeo-crawler-ssr-audit",
+                "llms-entity-manifest",
+                "jsonld-schema-linter",
+                "aeo-content-optimizer",
+            ],
+            "comparison_pack" => &[
+                "competitor-dossier",
+                "comparison-page-builder",
+                "programmatic-seo-factory",
+            ],
+            "creator_launch" => &[
+                "small-creator-scorer",
+                "creator-brief-builder",
+                "community-intent-radar",
+            ],
+            "lifecycle_arm" => &[
+                "deliverability-dns-qa",
+                "lifecycle-blueprint-compile",
+                "email-sequence-writer",
+            ],
+            _ => &[
+                "aeo-citation-probe",
+                "comparison-page-builder",
+                "creator-brief-builder",
+                "community-intent-radar",
+                "lifecycle-blueprint-compile",
+            ],
+        };
         let mut out = Vec::new();
         for slug in steps {
             out.push(self.run_skill_to_queue(workspace_id, slug)?);

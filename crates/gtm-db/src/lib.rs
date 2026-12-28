@@ -876,6 +876,48 @@ impl DbPool {
         })
     }
 
+    pub fn list_dnc(&self, workspace_id: Uuid) -> GtmResult<Vec<serde_json::Value>> {
+        self.with_conn(|conn| {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT contact_email, channel, reason, created_at
+                     FROM dnc_entries WHERE workspace_id = ?1 ORDER BY created_at DESC LIMIT 200",
+                )
+                .map_err(|e| GtmError::Storage(e.to_string()))?;
+            let rows = stmt
+                .query_map(params![workspace_id.to_string()], |r| {
+                    let email: String = r.get(0)?;
+                    let channel: String = r.get(1)?;
+                    let reason: String = r.get(2)?;
+                    let added_at: String = r.get(3)?;
+                    Ok(serde_json::json!({
+                        "email": email,
+                        "channel": channel,
+                        "reason": reason.trim_matches('"'),
+                        "added_at": added_at
+                    }))
+                })
+                .map_err(|e| GtmError::Storage(e.to_string()))?;
+            let mut out = Vec::new();
+            for row in rows {
+                out.push(row.map_err(|e| GtmError::Storage(e.to_string()))?);
+            }
+            Ok(out)
+        })
+    }
+
+    pub fn remove_dnc(&self, workspace_id: Uuid, contact_email: &str) -> GtmResult<()> {
+        let email = contact_email.trim().to_ascii_lowercase();
+        self.with_conn(|conn| {
+            conn.execute(
+                "DELETE FROM dnc_entries WHERE workspace_id = ?1 AND contact_email = ?2",
+                params![workspace_id.to_string(), email],
+            )
+            .map_err(|e| GtmError::Storage(e.to_string()))?;
+            Ok(())
+        })
+    }
+
     pub fn upsert_contact(&self, contact: &Contact) -> GtmResult<()> {
         let email = contact.email.trim().to_ascii_lowercase();
         let attrs = serde_json::to_string(&contact.attrs).unwrap_or_else(|_| "{}".into());

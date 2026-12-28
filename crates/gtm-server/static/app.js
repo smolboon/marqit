@@ -26,6 +26,18 @@
     }[c]));
   }
 
+  function downloadTextFile(filename, content) {
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   function verdictBadge(v) {
     const u = String(v || "").toUpperCase();
     if (u === "SHIP") return `<span class="badge badge-ship">SHIP</span>`;
@@ -36,10 +48,25 @@
 
   function stateBadge(st) {
     const s = String(st || "").toLowerCase();
-    if (s === "approved_grace_buffer" || s === "executed") return `<span class="badge badge-ship">APPROVED</span>`;
-    if (s === "snoozed") return `<span class="badge badge-amber">SNOOZED</span>`;
+    if (s === "executed" || s === "published") return `<span class="badge badge-ship">SHIPPED</span>`;
+    if (s === "approved_grace_buffer") return `<span class="badge badge-amber">UNDO BUFFER</span>`;
+    if (s === "snoozed") return `<span class="badge badge-neutral">SNOOZED</span>`;
     if (s === "rejected") return `<span class="badge badge-block">REJECTED</span>`;
     return `<span class="badge badge-neutral">PENDING</span>`;
+  }
+
+  // Highlight flagged clichés in plain text for visual Anti-Slop redlines
+  function highlightSlop(text, matches) {
+    let html = esc(text);
+    const seen = new Set();
+    for (const m of (matches || [])) {
+      const p = String(m.phrase || "").trim();
+      if (!p || seen.has(p.toLowerCase())) continue;
+      seen.add(p.toLowerCase());
+      const re = new RegExp(esc(p).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+      html = html.replace(re, match => `<mark class="slop-mark" title="${esc(m.reason || "Flagged phrase")}">${match}</mark>`);
+    }
+    return html;
   }
 
   // Sticky navbar elevation + post-hero reveal on landing page
@@ -59,6 +86,8 @@
 
   // ==================== LANDING PAGE ====================
   if (page === "landing") {
+    let lastAuditBundle = null;
+
     // Kindred LED-Halftone Dot-Matrix Hero Canvas
     const dotsCanvas = document.getElementById("dots");
     if (dotsCanvas) {
@@ -118,7 +147,7 @@
           const portrait = H > W;
           const hw = portrait ? W * 0.66 : W * 0.53;
           const hh = hw * (0.40 * 1520) / (0.47 * 2688);
-          const cy = portrait ? H * 0.66 : H * 0.54;
+          const cy = portrait ? H * 0.68 : H * 0.56;
           return { hw, hh, cy };
         }
 
@@ -183,9 +212,9 @@
               }
               v *= 0.86 + 0.14 * Math.sin(t * 3.2 + s * 40);
               const cx = Math.abs((i + 0.5) / cols - 0.5);
-              v *= sm(0.035, 0.11, cx);
-              const ex = cx / (portrait ? 0.44 : 0.2);
-              const ey = (((j + 0.5) * rowStep) / H - (portrait ? 0.33 : 0.385)) / 0.085;
+              v *= sm(0.05, 0.14, cx);
+              const ex = cx / (portrait ? 0.46 : 0.24);
+              const ey = (((j + 0.5) * rowStep) / H - (portrait ? 0.36 : 0.42)) / 0.12;
               v *= sm(0.85, 1.25, Math.hypot(ex, ey));
               let q = 0;
               for (let n = LEVELS.length - 1; n >= 0; n--) {
@@ -238,7 +267,7 @@
       })();
     }
 
-    // Hero mobile drawer toggle
+    // Mobile drawers, scroll reveal, scroll-spy
     const heroMobBtn = document.getElementById("hero-mobile-btn");
     const heroMobDrawer = document.getElementById("hero-mobile-drawer");
     heroMobBtn?.addEventListener("click", () => {
@@ -252,15 +281,11 @@
       });
     });
 
-    // Scroll-reveal micro-animation
     const rvNodes = document.querySelectorAll(".rv");
     if ("IntersectionObserver" in window && rvNodes.length) {
       const io = new IntersectionObserver((entries) => {
         entries.forEach(entry => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("in");
-            io.unobserve(entry.target);
-          }
+          if (entry.isIntersecting) { entry.target.classList.add("in"); io.unobserve(entry.target); }
         });
       }, { threshold: 0.08 });
       rvNodes.forEach(n => io.observe(n));
@@ -268,7 +293,6 @@
       rvNodes.forEach(n => n.classList.add("in"));
     }
 
-    // Scroll-spy for top navigation links
     const navLinks = Array.from(document.querySelectorAll(".nav-links a[href^='#']"));
     const trackedSections = navLinks
       .map(a => ({ link: a, target: document.querySelector(a.getAttribute("href")) }))
@@ -286,7 +310,6 @@
       trackedSections.forEach(s => spy.observe(s.target));
     }
 
-    // Mobile drawer toggle
     const mobBtn = document.getElementById("mobile-nav-btn");
     const mobDrawer = document.getElementById("mobile-nav-drawer");
     mobBtn?.addEventListener("click", () => {
@@ -300,9 +323,11 @@
       });
     });
 
-    // Dynamic domain initial badge inside hero URL bar
+    // URL Bar + Inline Hero Form + Instant Multi-Page Audit
     const form = document.getElementById("instant-audit-form");
     const urlInput = document.getElementById("hero-url-input");
+    const inlineForm = document.getElementById("hero-inline-form");
+    const inlineInput = document.getElementById("hero-inline-input");
     const submitBtn = document.getElementById("hero-submit-btn");
     const errEl = document.getElementById("audit-error");
     const badgeSlot = document.getElementById("domain-badge-slot");
@@ -321,21 +346,14 @@
     }
     urlInput?.addEventListener("input", () => updateDomainGlyph(urlInput.value));
 
-    // Focus-hero shortcuts
     document.querySelectorAll("[data-focus-hero]").forEach(el => {
-      el.addEventListener("click", () => {
-        setTimeout(() => urlInput?.focus(), 250);
-      });
+      el.addEventListener("click", () => { setTimeout(() => urlInput?.focus(), 250); });
     });
 
-    // Animated 4-step progress strip during instant scan
     function setScanStep(activeIdx) {
       const bar = document.getElementById("scan-progress");
       if (!bar) return;
-      if (activeIdx === 0) {
-        bar.classList.add("hidden");
-        return;
-      }
+      if (activeIdx === 0) { bar.classList.add("hidden"); return; }
       bar.classList.remove("hidden");
       bar.querySelectorAll(".scan-step").forEach(s => {
         const idx = Number(s.dataset.step);
@@ -344,10 +362,15 @@
       });
     }
 
-    async function runAudit(rawUrl) {
+    async function runAudit(rawUrl, scrollToStage = false) {
       errEl.classList.add("hidden");
+      if (urlInput) { urlInput.value = rawUrl; updateDomainGlyph(rawUrl); }
+      if (inlineInput) inlineInput.value = rawUrl;
+      if (scrollToStage) {
+        document.getElementById("instant-audit-stage")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
       submitBtn.disabled = true;
-      submitBtn.textContent = "Scanning in Rust...";
+      submitBtn.textContent = "Scanning site...";
       setScanStep(1);
       const t1 = setTimeout(() => setScanStep(2), 180);
       const t2 = setTimeout(() => setScanStep(3), 420);
@@ -365,8 +388,10 @@
           return;
         }
         setScanStep(5);
+        lastAuditBundle = data;
         renderInstantAudit(data);
-        showToast(`Audited ${data.domain} in ${data.elapsed_ms}ms — ${data.seeded_cards_count} action cards staged.`);
+        personalizeBenchmarkAndPage(data);
+        showToast(`Audited ${data.domain} (${data.seo.pages_crawled} page(s)) in ${data.elapsed_ms}ms — ${data.seeded_cards_count} actions ready.`);
         setTimeout(() => setScanStep(0), 2200);
       } catch (e) {
         setScanStep(0);
@@ -383,118 +408,195 @@
     function renderInstantAudit(d) {
       document.getElementById("stage-domain").textContent = d.domain;
       document.getElementById("stage-meta").textContent =
-        `${d.live_fetched ? "Live Rust Crawl" : "Baseline Mode"} \u00b7 ${d.seo.pages_crawled} page(s) \u00b7 ${d.elapsed_ms}ms`;
-      document.getElementById("stage-cost-pill").textContent =
-        `Receipt: ${d.thermal_receipt.total_formatted} (0% Markup)`;
+        `${d.live_fetched ? "Live Crawl" : "Baseline Mode"} \u00b7 ${d.seo.pages_crawled} page(s) \u00b7 ${d.seo.ttfb_ms || d.elapsed_ms}ms`;
+      document.getElementById("stage-cost-pill").textContent = `Cost: ${d.thermal_receipt.total_formatted} (0% Markup)`;
       document.getElementById("stage-claim-link").href = d.claim_url;
 
       document.getElementById("card-model-badge").textContent = d.brand_dna.category;
       document.getElementById("card-brand-name").textContent = d.brand_dna.brand_name;
       document.getElementById("card-one-liner").textContent = d.brand_dna.one_liner;
-      const stack = (d.brand_dna.detected_stack || []).slice(0, 4);
+
+      const stack = (d.brand_dna.detected_stack || []).slice(0, 3);
+      const dns = d.dns || {};
+      const dnsBadge = `<span class="badge ${dns.spf_present && dns.dmarc_present ? "badge-ship" : "badge-amber"}">SPF ${dns.spf_present ? "\u2713" : "\u2717"} \u00b7 DMARC ${dns.dmarc_present ? "\u2713" : "\u2717"}</span>`;
       document.getElementById("card-stack-pills").innerHTML =
-        (stack.length ? stack.map(s => `<span class="badge badge-neutral">${esc(s)}</span>`).join("") : `<span class="badge badge-neutral">Clean HTML Stack</span>`)
-        + `<span class="badge badge-emerald">${d.brand_dna.docs_ready} Strategy Docs Ready</span>`;
+        stack.map(s => `<span class="badge badge-neutral">${esc(s)}</span>`).join("") + dnsBadge;
 
       document.getElementById("card-aeo-verdict").outerHTML =
-        `<span id="card-aeo-verdict" class="badge ${d.aeo.verdict === "SHIP" ? "badge-ship" : d.aeo.verdict === "BLOCK" ? "badge-block" : "badge-fix"}">${esc(d.aeo.verdict)} \u00b7 TECH ONLY</span>`;
+        `<span id="card-aeo-verdict" class="badge ${d.aeo.verdict === "SHIP" ? "badge-ship" : d.aeo.verdict === "BLOCK" ? "badge-block" : "badge-fix"}">${esc(d.aeo.verdict)} \u00b7 TECHNICAL</span>`;
       document.getElementById("card-aeo-score").textContent =
         d.aeo.technical_score != null ? String(d.aeo.technical_score) : "BLOCK";
       document.getElementById("card-aeo-note").textContent =
-        `Tech AEO /100 \u00b7 Composite [${d.aeo.score_interval[0]}..${d.aeo.score_interval[1]}] NOT_SCORED (Keyless)`;
+        `Technical /100 \u00b7 Live AI Citations: Connect BYOK key in Workspace`;
 
       const searchBots = (d.aeo.bot_matrix || []).filter(b => b.class === "search_discovery").slice(0, 3);
       document.getElementById("card-aeo-bots").innerHTML =
         searchBots.map(b => `<span class="badge ${b.allowed ? "badge-ship" : "badge-block"}">${esc(b.bot_name)} ${b.allowed ? "\u2713" : "\u2717"}</span>`).join("")
-        + `<span class="badge ${d.aeo.llms_txt_present ? "badge-ship" : "badge-amber"}">${d.aeo.llms_txt_present ? "/llms.txt Live" : "/llms.txt Staged"}</span>`;
+        + `<span class="badge ${d.aeo.llms_txt_present ? "badge-ship" : "badge-amber"}">${d.aeo.llms_txt_present ? "/llms.txt Live" : "/llms.txt Missing"}</span>`;
 
       document.getElementById("card-seo-score").textContent = `SEO ${d.seo.seo_score} / GTM ${d.seo.gtm_score}`;
       const topFind = (d.seo.findings || [])[0];
       document.getElementById("card-seo-summary").textContent =
-        topFind ? `Top finding: ${topFind.title} (${d.seo.findings.length} total)` : "Zero critical on-page SEO errors found.";
+        topFind ? `Top finding: ${topFind.title} (${d.seo.findings.length} total)` : "Zero critical on-page SEO issues detected.";
       const patchText = (d.seo.patches && d.seo.patches[0])
         ? d.seo.patches[0].after_snippet
         : d.aeo.generated_robots_patch.split("\n").slice(0, 5).join("\n");
       document.getElementById("card-seo-diff").textContent = patchText;
 
       const hook = (d.ugc_brief.hook_variants_3s || [])[0];
-      const topCreator = (d.matched_creators || [])[0];
       document.getElementById("card-ugc-hook").textContent = hook ? `"${hook.opening_3s}"` : "";
-      document.getElementById("card-ugc-meta").textContent = topCreator
-        ? `Top Match: ${topCreator.display_name} (${topCreator.channel} \u00b7 ${topCreator.icp_fit_score}% fit \u00b7 $${(topCreator.base_price_cents / 100).toFixed(0)}) \u00b7 Code: ${d.ugc_brief.promo_code}`
-        : "";
+      document.getElementById("card-ugc-meta").textContent =
+        `Promo: ${d.ugc_brief.promo_code} \u00b7 Shortlink: /r/${d.ugc_brief.short_code} \u00b7 FTC #ad Gate Armed`;
     }
 
+    // Dynamic Landing Page Personalization: updates Section 3 Benchmark for YOUR domain!
+    function personalizeBenchmarkAndPage(d) {
+      const aeo = d.aeo.technical_score != null ? d.aeo.technical_score : 28;
+      const seo = d.seo.seo_score || 60;
+      const gtm = d.seo.gtm_score || 58;
+      const targetAeo = Math.min(98, Math.max(92, aeo + 24));
+      const targetSeo = Math.min(98, Math.max(93, seo + 18));
+      const targetGtm = Math.min(97, Math.max(91, gtm + 20));
+
+      document.getElementById("bench-eyebrow").textContent = `Personalized For ${d.domain} \u00b7 Live Baseline vs. Post-Fix Target`;
+      document.getElementById("bench-subtitle").textContent =
+        `Left shows ${d.brand_dna.brand_name}'s live measured baseline right now; right projects technical readiness after merging your generated Fix Kit.`;
+      document.getElementById("bench-before-title").textContent = `Today \u00b7 ${d.domain} Live Baseline`;
+      const bBadge = document.getElementById("bench-before-badge");
+      if (bBadge) {
+        bBadge.textContent = d.aeo.verdict === "SHIP" ? "GOOD BASELINE" : "FIXES STAGED";
+        bBadge.className = `badge ${d.aeo.verdict === "SHIP" ? "badge-ship" : "badge-fix"}`;
+      }
+      document.getElementById("bench-after-title").textContent = `After Shipping ${d.brand_dna.brand_name} Fix Kit`;
+
+      document.getElementById("bench-d1-aeo").textContent = `${aeo} / 100`;
+      document.getElementById("bench-d1-aeo-bar").style.width = `${aeo}%`;
+      document.getElementById("bench-d1-seo").textContent = `${seo} / 100`;
+      document.getElementById("bench-d1-seo-bar").style.width = `${seo}%`;
+      document.getElementById("bench-d1-gtm").textContent = `${gtm} / 100`;
+      document.getElementById("bench-d1-gtm-bar").style.width = `${gtm}%`;
+
+      document.getElementById("bench-d30-aeo").textContent = `${targetAeo} / 100`;
+      document.getElementById("bench-d30-aeo-bar").style.width = `${targetAeo}%`;
+      document.getElementById("bench-d30-seo").textContent = `${targetSeo} / 100`;
+      document.getElementById("bench-d30-seo-bar").style.width = `${targetSeo}%`;
+      document.getElementById("bench-d30-gtm").textContent = `${targetGtm} / 100`;
+      document.getElementById("bench-d30-gtm-bar").style.width = `${targetGtm}%`;
+
+      const gaps = (d.scorecard.top_gaps || []).slice(0, 4);
+      document.getElementById("bench-d1-badges").innerHTML = gaps.length
+        ? gaps.map(g => `<span class="badge badge-amber">${esc(g.slice(0, 42))}</span>`).join("")
+        : `<span class="badge badge-ship">Zero critical blockers</span>`;
+
+      const prompts = (d.aeo.prompts || []).slice(0, 4);
+      if (prompts.length) {
+        const engines = ["ChatGPT Search", "Perplexity", "Claude Search", "AI Overview"];
+        const fixes = ["/llms.txt + robots.txt", "Honest X-vs-Y comparison page", "Schema.org @graph JSON-LD", "Vetted creator teardown"];
+        document.getElementById("bench-prompt-rows").innerHTML = prompts.map((p, idx) => `
+          <tr>
+            <td>"${esc(p.prompt)}"</td>
+            <td class="mono">${engines[idx % engines.length]}</td>
+            <td><span class="badge badge-neutral">Connect BYOK Key</span></td>
+            <td><span class="badge badge-ship">Tracked Weekly</span></td>
+            <td class="mono" style="font-size:11.5px;">${fixes[idx % fixes.length]}</td>
+          </tr>
+        `).join("");
+      }
+    }
+
+    // Download AEO Fix Kit & Copy Public Share Link
+    document.getElementById("stage-download-kit")?.addEventListener("click", async () => {
+      if (lastAuditBundle?.workspace_id) {
+        const res = await fetch(`/api/v1/workspaces/${lastAuditBundle.workspace_id}/export/aeo-kit`);
+        if (res.ok) {
+          const kit = await res.json();
+          downloadTextFile(`${kit.domain}-marqit-aeo-kit.md`, kit.files["MARQIT_PATCH.md"]);
+          showToast(`Downloaded ${kit.domain}-marqit-aeo-kit.md (robots.txt + /llms.txt + JSON-LD).`);
+          return;
+        }
+      }
+      const sampleKit = `# Marqit AEO Fix Kit (Sample)\n\nRun an instant scan on your own URL above to generate customized robots.txt, /llms.txt, and JSON-LD patches.\n`;
+      downloadTextFile("marqit-aeo-fix-kit.md", sampleKit);
+      showToast("Downloaded sample AEO Fix Kit — scan your domain above for custom files.");
+    });
+
+    document.getElementById("stage-share-link")?.addEventListener("click", () => {
+      const domain = lastAuditBundle?.domain || "marqit.si";
+      const shareUrl = `${window.location.origin}/audit/${encodeURIComponent(domain)}`;
+      navigator.clipboard?.writeText(shareUrl);
+      showToast(`Copied public report URL: ${shareUrl}`);
+    });
+
+    // Event bindings for all 3 audit forms + whisper chips + ?audit=<domain> URL trigger
+    inlineForm?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (inlineInput.value.trim()) runAudit(inlineInput.value.trim(), true);
+    });
     form?.addEventListener("submit", (e) => {
       e.preventDefault();
-      if (urlInput.value.trim()) runAudit(urlInput.value.trim());
+      if (urlInput.value.trim()) runAudit(urlInput.value.trim(), false);
     });
     document.getElementById("footer-audit-form")?.addEventListener("submit", (e) => {
       e.preventDefault();
       const val = document.getElementById("footer-url-input").value.trim();
-      if (!val) return;
-      urlInput.value = val;
-      updateDomainGlyph(val);
-      document.getElementById("instant-audit-stage")?.scrollIntoView({ behavior: "smooth", block: "center" });
-      runAudit(val);
+      if (val) runAudit(val, true);
     });
     document.querySelectorAll("[data-try-url]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        urlInput.value = btn.dataset.tryUrl;
-        updateDomainGlyph(btn.dataset.tryUrl);
-        runAudit(btn.dataset.tryUrl);
-      });
+      btn.addEventListener("click", () => runAudit(btn.dataset.tryUrl, true));
     });
 
-    // 4-Pillar Interactive Switcher
+    const initialAuditParam = new URLSearchParams(window.location.search).get("audit");
+    if (initialAuditParam) runAudit(initialAuditParam, true);
+
+    // 4-Pillar Flywheel Switcher
     const PILLARS = {
       aeo: {
-        title: "Answer Engine Optimization (AEO / GEO)",
+        title: "Answer Engine Optimization (AEO)",
         badge: "APPROVED BY YOU GATE",
-        desc: "Most SaaS sites accidentally block the exact search crawlers ChatGPT and Perplexity use to build live buyer answers. Marqit separates retrieval bots from training bots, generates your /llms.txt and Schema.org @graph, and refuses to invent citation scores when live keys are unbound.",
+        desc: "Most SaaS sites accidentally block the exact retrieval bots ChatGPT and Perplexity use to build buyer shortlists. Marqit separates search bots from training crawlers, generates your /llms.txt and Schema.org @graph, and runs live BYOK citation probes at $0 fee.",
         bullets: [
-          "Audits 14 crawler directives so you keep discovery open while optionally opting out of model training.",
-          "Compiles 20 buyer-intent prompts (including 20% holdouts) to measure real citation lift.",
-          "Applies deterministic veto caps: 1 critical blocker caps technical AEO at 59 (FIX); 2+ emit BLOCK.",
+          "Audits 14 AI crawler directives so live discovery stays open even if you opt out of training.",
+          "Connect OpenAI, Perplexity, Anthropic, or Gemini to see verbatim AI answers vs. competitors.",
+          "Never fabricates citation scores when live keys are unbound.",
         ],
-        code: "+ User-agent: OAI-SearchBot   # Live Search Discovery: ALLOWED\n+ User-agent: PerplexityBot   # Live Search Discovery: ALLOWED\n- User-agent: GPTBot          # Optional Training Opt-Out\n  Gate Policy: 1 veto caps at 59 (FIX) | 2+ vetoes emit BLOCK",
-        tags: ["Exact Rational Veto Math", "Keyless Technical Audit"],
+        code: "+ User-agent: OAI-SearchBot   # Live Search Discovery: ALLOWED\n+ User-agent: PerplexityBot   # Live Search Discovery: ALLOWED\n- User-agent: GPTBot          # Optional Training Opt-Out\n  Gate Policy: 1 critical blocker caps score at 59 | 2+ block publish",
+        tags: ["Downloadable AEO Fix Kit", "Live BYOK Citation Probe"],
       },
       seo: {
-        title: "Technical SEO & Anti-Thin Programmatic Pages",
-        badge: "N-GRAM <= 30% GATE",
-        desc: "Crawl your site safely in Rust to catch broken canonicals, missing schema, and weak headings, then compile high-intent Alternatives, Comparisons, and Use Case pages that pass strict uniqueness gates before they ever reach your CMS.",
+        title: "Technical SEO & Honest Comparison Pages",
+        badge: "5-GRAM UNIQUENESS GATE",
+        desc: "Crawl multiple pages safely to catch broken canonicals, missing schema, and slow TTFB, then draft high-intent Alternatives and X-vs-Y pages gated for real uniqueness before they ever reach your CMS.",
         bullets: [
-          "Strips scripts, styles, and hidden markup before measuring true visible word counts.",
-          "Enforces >=300 unique words and <=30% 5-gram overlap across sibling pages to prevent thin-content penalties.",
-          "Generates exact copy-paste HTML patches and canonical fixes staged directly in your triage queue.",
+          "Checks homepage + discovered /pricing, /docs, /about pages alongside sitemap.xml.",
+          "Measures true 5-gram overlap across sibling comparison pages to prevent thin-content penalties.",
+          "Exports concrete copy-paste HTML patches and unified diffs directly from your queue.",
         ],
-        code: "PseoBatchReport { data_tier: Tier2ProductDerived, indexable: 4 }\n  - /alternatives/incumbent   (360w, 5-gram overlap: 11.2% -> INDEX)\n  - /compare/brand-vs-rival   (342w, 5-gram overlap:  9.8% -> INDEX)\n  - Unsynthesized scraped rows -> AUTOMATICALLY BLOCKED",
-        tags: ["SSRF-Pinned Redirect Guard", "Concrete Before/After Diffs"],
-      },
-      gtm: {
-        title: "Full-Funnel Lifecycle & Safe Community Pipeline",
-        badge: "CLEAN-ROOM RUST",
-        desc: "Launch 4 proven lifecycle email sequences on day one with fail-closed suppression and scanner-click defense, paired with value-first Reddit, HN, and X replies that never risk account bans.",
-        bullets: [
-          "Ships 4 ready-to-arm blueprints: Welcome, 60s Activation, 21-Day Winback, and Creator Nurture.",
-          "Filters sub-2-second security-scanner clicks so automated triggers never fire on fake opens.",
-          "Hard-locks Reddit, Hacker News, and Product Hunt to CopyAndOpen so zero posting bots ever run.",
-        ],
-        code: "LifecycleBlueprint::welcome_v1 [DNC=fail-closed | ScannerFilter=ON]\n  T+0m  Send Welcome + Brand DNA Quickstart (RFC 8058 Unsubscribe)\n  T+48h Branch(Human Click OR /docs visit) -> Engaged | Founder Note\nCommunityLock: Reddit/HN/PH -> CopyAndOpen (0 autopost bots)",
-        tags: ["Fail-Closed DNC Registry", "90/10 Value-to-Promo Rule"],
+        code: "# Honest Comparison Page Gate (computed live on drafts)\n  /alternatives/incumbent   (>=300 words, 5-gram overlap <=30%)\n  /compare/brand-vs-rival   (includes fair 'stay with X if' section)\n  Unsynthesized thin pages  -> AUTOMATICALLY BLOCKED",
+        tags: ["Multi-Page Crawl", "Concrete Patch Diffs"],
       },
       ugc: {
-        title: "Hybrid $0.67 AI-UGC Pre-Tests to Human Creator Scale",
+        title: "Bring-Your-Own-Creator Ops & 0% Escrow",
         badge: "0% ESCROW MARKUP",
-        desc: "Stop guessing which creator angle converts. Pre-test 3-second hooks synthetically at ~$0.67/clip, hand the winners to consistent B2B creators, verify FTC #ad compliance automatically, and pay out at 0% platform markup.",
+        desc: "Zero marketplace cold-start required. Paste any creator's handle to score view consistency and fair CPM, send a public shareable brief link with 3-second hooks, auto-check FTC #ad disclosure, and release payouts at 0% fee.",
         bullets: [
-          "Screens creators for steady median views rather than one-hit viral spikes.",
-          "Bundles tracked shortlinks, Stripe promo codes, and mandatory FTC disclosure into every brief.",
-          "Reconciles every dollar in a balanced double-entry escrow ledger with $0 marketplace take-rate.",
+          "Works immediately with creators you already admire on YouTube, LinkedIn, X, TikTok, or Substack.",
+          "Generates a standalone /brief/<token> link with tracked shortlink and promo code—no creator login needed.",
+          "Reconciles every dollar in a balanced double-entry escrow ledger at 0% take-rate.",
         ],
-        code: "DealStatus::try_transition(Published -> Paid):\n  [x] 48h live post verified   [x] Above-the-fold FTC #ad present\n  [x] Tax & payout check OK    [x] Double-entry sum == 0 ($0 markup)",
-        tags: ["Consistency >= 60% Screen", "Single Consolidated Invoice"],
+        code: "Escrow FSM: Booked -> Brief Sent (/brief/br_8f2a) -> FTC #ad Verified -> Paid\n  [x] Above-the-fold #ad checked   [x] Double-entry sum == $0\n  [x] Platform escrow fee: $0.00 (0%)",
+        tags: ["Shareable Creator Briefs", "FTC #ad Release Gate"],
+      },
+      gtm: {
+        title: "Safe Lifecycle Email & Community Distribution",
+        badge: "ZERO SPAM / ZERO BOTS",
+        desc: "Verify live SPF and DMARC DNS records before arming 4 ready-to-run lifecycle flows, paired with value-first Reddit and HN reply drafts locked strictly to manual Copy & Open so you never risk account bans.",
+        bullets: [
+          "Checks live SPF and DMARC TXT records automatically during your initial URL audit.",
+          "Ships 4 ready flows: Welcome, 60s Activation, 21-Day Winback, and Creator Nurture with fail-closed DNC.",
+          "Locks Reddit, Hacker News, and Product Hunt to manual posting with transparent founder disclosure.",
+        ],
+        code: "DNS Check: SPF=PASS | DMARC=p=quarantine | RFC 8058 One-Click Unsub=ON\nCommunity Policy: Reddit / HN / Product Hunt -> Manual Copy & Open ONLY",
+        tags: ["Live DNS SPF/DMARC", "Fail-Closed DNC Vault"],
       },
     };
     const stageEl = document.getElementById("pillar-stage");
@@ -509,7 +611,7 @@
         const p = PILLARS[tab.dataset.pillar];
         stageEl.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
-            <h3 style="font-size:25px;">${esc(p.title)}</h3>
+            <h3 style="font-size:23px;">${esc(p.title)}</h3>
             <span class="badge badge-ship">${esc(p.badge)}</span>
           </div>
           <p style="color:var(--ink-secondary);margin:0;">${esc(p.desc)}</p>
@@ -527,29 +629,26 @@
       });
     });
 
-    // Before / After Benchmark View Toggle
+    // Benchmark view toggle
     document.querySelectorAll("[data-bench-view]").forEach(btn => {
       btn.addEventListener("click", () => {
         document.querySelectorAll("[data-bench-view]").forEach(b => b.classList.remove("active"));
         btn.classList.add("active");
         const v = btn.dataset.benchView;
-        const before = document.getElementById("bench-before");
-        const after = document.getElementById("bench-after");
-        const split = document.getElementById("benchmark-split");
-        before.classList.toggle("hidden", v === "day30");
-        after.classList.toggle("hidden", v === "day1");
-        split.style.gridTemplateColumns = v === "compare" ? "" : "1fr";
+        document.getElementById("bench-before").classList.toggle("hidden", v === "day30");
+        document.getElementById("bench-after").classList.toggle("hidden", v === "day1");
+        document.getElementById("benchmark-split").style.gridTemplateColumns = v === "compare" ? "" : "1fr";
       });
     });
 
-    // Interactive Thermal Receipt Mode Toggle
+    // Thermal receipt toggle
     const RECEIPT_MODES = {
       growth: {
         subtotal: "$2.8800",
         rows: [
-          ["SSRF-Safe Site Crawl (Keyless)", "$0.0000"],
+          ["Multi-Page Crawl + DNS Check (Keyless)", "$0.0000"],
           ["14-Bot AEO + JSON-LD Audit (Keyless)", "$0.0000"],
-          ["Brand DNA & 48 Skills (BYOK)", "$0.0000"],
+          ["Brand DNA & 48 Playbooks (BYOK)", "$0.0000"],
           ["20-Prompt Live AEO Probe (Pooled)", "$0.2000"],
           ["4x AI-UGC Pre-Test Hooks (Pooled)", "$2.6800"],
           ["Human Creator Escrow Fee (0% Markup)", "$0.0000"],
@@ -558,12 +657,12 @@
       keyless: {
         subtotal: "$0.0000",
         rows: [
-          ["SSRF-Safe Site Crawl (Keyless)", "$0.0000"],
-          ["14-Bot AEO + /llms.txt Generator", "$0.0000"],
+          ["Multi-Page Crawl + DNS SPF/DMARC", "$0.0000"],
+          ["14-Bot AEO + /llms.txt Fix Kit", "$0.0000"],
           ["Technical SEO & HTML Diff Audit", "$0.0000"],
-          ["Anti-Thin pSEO 5-Gram Verification", "$0.0000"],
-          ["48 Compiled Marketing Skills (Local)", "$0.0000"],
-          ["4 Lifecycle Blueprints & DNC Vault", "$0.0000"],
+          ["Anti-Slop & Brand Voice Gate Checks", "$0.0000"],
+          ["48 Compiled Marketing Playbooks", "$0.0000"],
+          ["BYOC Creator Brief & DNC Vault", "$0.0000"],
         ],
       },
     };
@@ -579,7 +678,7 @@
       });
     });
 
-    // Trust Ladder interactive JSON + simulated Kill Switch preview
+    // Trust Ladder interactive JSON + simulated Kill Switch
     const POLICIES = {
       l1: {
         default_level: "co_pilot",
@@ -587,7 +686,7 @@
         grace_buffer_undo_secs: 45,
         max_budget_shift_pct: 20,
         hard_bounce_breaker_pct: 2.0,
-        copy_and_open_locked: ["reddit", "hackernews", "producthunt"],
+        manual_post_only: ["reddit", "hackernews", "producthunt"],
         autopilot_halted: false,
       },
       l2: {
@@ -599,7 +698,7 @@
         autopilot_halted: false,
       },
       l3: {
-        default_level: "full_autopilot",
+        default_level: "policy_bounded_autopilot",
         earned_promotion_bar: ">=15 consecutive approvals, <10% edits, 0 vetoes",
         require_auditor_verdict: "SHIP",
         min_brand_voice_score: 85,
@@ -619,8 +718,8 @@
       const ksBtn = document.getElementById("sim-kill-btn");
       if (ksBtn) {
         ksBtn.textContent = simHalted ? "HALTED (0 WRITES) \u00b7 Reset" : "KILL SWITCH ARMED \u00b7 Test";
-        ksBtn.style.background = simHalted ? "rgba(201,48,34,0.28)" : "rgba(61,220,151,0.16)";
-        ksBtn.style.color = simHalted ? "#FF8B82" : "#3DDC97";
+        ksBtn.style.background = simHalted ? "rgba(201,48,34,0.28)" : "rgba(125,255,168,0.14)";
+        ksBtn.style.color = simHalted ? "#FF8B82" : "#7DFFA8";
       }
     }
     document.querySelectorAll(".ladder-btn").forEach(btn => {
@@ -637,7 +736,45 @@
       showToast(simHalted ? "Simulated Kill Switch: all autonomous execution frozen." : "Kill Switch preview reset.");
     });
 
-    // Creator channel filter (all 5 channels populated!)
+    // Live Landing BYOC Creator Scorer
+    document.getElementById("landing-byoc-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const handle = document.getElementById("landing-byoc-handle").value.trim();
+      const channel = document.getElementById("landing-byoc-channel").value;
+      const rate = Number(document.getElementById("landing-byoc-rate").value || 0);
+      if (!handle) return;
+      const res = await fetch("/api/public/score-creator", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          handle_or_url: handle,
+          channel,
+          rate_usd: rate || undefined,
+          domain: lastAuditBundle?.domain || "yourcompany.com",
+          category: lastAuditBundle?.brand_dna?.category || "B2B SaaS",
+        }),
+      });
+      const c = await res.json();
+      const box = document.getElementById("landing-byoc-result");
+      if (!res.ok) { showToast(c.error || "Could not score creator"); return; }
+      box.classList.remove("hidden");
+      box.innerHTML = `
+        <div class="card-box" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px;background:var(--bg-canvas);">
+          <div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+              <strong>${esc(c.display_name)}</strong>
+              <span class="mono" style="font-size:12px;color:var(--ink-muted);">${esc(c.handle)} &middot; ${esc(c.channel)}</span>
+              <span class="badge badge-ship">${c.icp_fit_score}% fit</span>
+              <span class="badge badge-neutral">Consistency ${(c.steadiness_bps / 100).toFixed(0)}%</span>
+              <span class="badge badge-neutral">Est. CPM $${c.verified_cpm_usd}</span>
+            </div>
+            <div style="font-size:13px;color:var(--ink-secondary);">${esc(c.deliverable_format)} &middot; <strong>$${(c.base_price_cents / 100).toFixed(0)}</strong> ($0 platform escrow fee)</div>
+          </div>
+          <a href="/dashboard?tab=creators" class="btn btn-dark btn-sm">Generate Brief &amp; Book at 0% Fee &rarr;</a>
+        </div>`;
+    });
+
+    // Creator filters & Brief Inspector modal
     document.querySelectorAll(".creator-filter").forEach(btn => {
       btn.addEventListener("click", () => {
         document.querySelectorAll(".creator-filter").forEach(b => b.classList.remove("active"));
@@ -649,68 +786,13 @@
       });
     });
 
-    // Interactive Creator Brief Modal
     const BRIEF_DATA = {
-      maya: {
-        name: "Maya Lin (@maya.builds)",
-        sub: "LinkedIn 84k \u00b7 Visual Carousel + Teardown \u00b7 $450 flat \u00b7 $0 platform markup",
-        angle: "Before/After AI Search Audit Walkthrough",
-        hooks: [
-          "We dropped our URL into an automated AEO audit and found 3 lines in robots.txt hiding us from ChatGPT.",
-          "Most B2B teams spend $4k/mo on SEO tools and still miss the single /llms.txt file coding agents read first.",
-        ],
-        escrow: "$450 Brand Wallet \u2192 $450 Deal Escrow \u2192 $450 Creator Payout ($0.00 platform fee)",
-      },
-      devon: {
-        name: "Devon Brooks (@devonships)",
-        sub: "YouTube 112k \u00b7 60s Mid-Roll Integration \u00b7 $850 flat \u00b7 $0 platform markup",
-        angle: "Live 30-Second Rust Crawl + Diff Merge Demo",
-        hooks: [
-          "I tested a Rust marketing autopilot on a live repo and let it open a single schema PR with zero fluff.",
-          "Here is how we replaced 5 SaaS growth subscriptions with one self-hosted binary and a kill switch.",
-        ],
-        escrow: "$850 Brand Wallet \u2192 $850 Deal Escrow \u2192 $850 Creator Payout ($0.00 platform fee)",
-      },
-      claire: {
-        name: "Claire Novak (@clairegrowth)",
-        sub: "TikTok UGC 31.5k \u00b7 3x 30s Raw Hook Variations \u00b7 $300 + optional $120 90d Spark",
-        angle: "Scaling AI-Validated Winning Hooks with Real Human Delivery",
-        hooks: [
-          "POV: your founder asks why competitors show up in ChatGPT answers and you fix it before lunch.",
-          "Stop guessing creator hooks. Pre-test 4 angles for $2.68, then hand the winner to a real creator.",
-        ],
-        escrow: "$300 Brand Wallet \u2192 $300 Deal Escrow \u2192 $300 Creator Payout ($0.00 platform fee)",
-      },
-      samir: {
-        name: "Samir Rao (ScaleStack Weekly)",
-        sub: "Newsletter 46k subs \u00b7 Primary Sponsor Teardown \u00b7 $620 flat \u00b7 $0 platform markup",
-        angle: "Micro-USD Cost Receipt & 0%-Markup Economics Breakdown",
-        hooks: [
-          "Why per-seat GTM stacks quietly eat $17k/mo, and what a 0%-markup thermal cost receipt looks like.",
-          "How one Rust Brand DNA vault keeps AEO, SEO, lifecycle email, and creator briefs aligned.",
-        ],
-        escrow: "$620 Brand Wallet \u2192 $620 Deal Escrow \u2192 $620 Creator Payout ($0.00 platform fee)",
-      },
-      elena: {
-        name: "Elena Park (@elenaships)",
-        sub: "X 62k \u00b7 6-Post Technical Breakdown Thread \u00b7 $380 flat \u00b7 $0 platform markup",
-        angle: "Architecture Deep-Dive: MCP + SSRF-Safe Crawler + Rational Veto Math",
-        hooks: [
-          "We audited 14 AI crawlers in 40ms from one Rust binary. Here is the split robots.txt pattern that works.",
-          "Never ship an AI marketing agent without a Shift+Esc kill switch and SHA-256 action receipts.",
-        ],
-        escrow: "$380 Brand Wallet \u2192 $380 Deal Escrow \u2192 $380 Creator Payout ($0.00 platform fee)",
-      },
-      jordan: {
-        name: "Jordan Torres (@jordangtm)",
-        sub: "LinkedIn 51k \u00b7 Founder Case Study + Template \u00b7 $400 flat \u00b7 $0 platform markup",
-        angle: "Linear-Speed 90-Second Daily Marketing Triage Workflow",
-        hooks: [
-          "Founders hate marketing dashboards because they turn into homework. This queue clears 15 tasks in 90 seconds.",
-          "How we moved from Level 1 Co-Pilot to Level 2 Guarded Autopilot without a single off-brand post.",
-        ],
-        escrow: "$400 Brand Wallet \u2192 $400 Deal Escrow \u2192 $400 Creator Payout ($0.00 platform fee)",
-      },
+      maya: { name: "Maya Lin (@maya.builds)", sub: "LinkedIn 84k · Visual Carousel + Teardown · $450 flat · $0 fee", angle: "Before/After AI Search Audit Walkthrough", escrow: "$450 Brand Wallet -> $450 Deal Escrow -> $450 Creator Payout ($0.00 fee)" },
+      devon: { name: "Devon Brooks (@devonships)", sub: "YouTube 112k · 60s Mid-Roll Integration · $850 flat · $0 fee", angle: "Live 30-Second Audit + Fix Kit Merge Demo", escrow: "$850 Brand Wallet -> $850 Deal Escrow -> $850 Creator Payout ($0.00 fee)" },
+      claire: { name: "Claire Novak (@clairegrowth)", sub: "TikTok UGC 31.5k · 3x 30s Hook Variations · $300 + $120 Spark", angle: "Scaling Validated Hooks with Human Delivery", escrow: "$300 Brand Wallet -> $300 Deal Escrow -> $300 Creator Payout ($0.00 fee)" },
+      samir: { name: "Samir Rao (ScaleStack Weekly)", sub: "Newsletter 46k subs · Primary Sponsor Teardown · $620 flat · $0 fee", angle: "0%-Markup Growth Economics Breakdown", escrow: "$620 Brand Wallet -> $620 Deal Escrow -> $620 Creator Payout ($0.00 fee)" },
+      elena: { name: "Elena Park (@elenaships)", sub: "X 62k · 6-Post Technical Breakdown Thread · $380 flat · $0 fee", angle: "Split AI Crawler Policy & MCP Architecture Thread", escrow: "$380 Brand Wallet -> $380 Deal Escrow -> $380 Creator Payout ($0.00 fee)" },
+      jordan: { name: "Jordan Torres (@jordangtm)", sub: "LinkedIn 51k · Founder Case Study + Template · $400 flat · $0 fee", angle: "90-Second Daily Marketing Triage Workflow", escrow: "$400 Brand Wallet -> $400 Deal Escrow -> $400 Creator Payout ($0.00 fee)" },
     };
     const briefModal = document.getElementById("brief-modal");
     function closeBriefModal() { briefModal?.classList.add("hidden"); }
@@ -718,13 +800,19 @@
       btn.addEventListener("click", () => {
         const b = BRIEF_DATA[btn.dataset.inspectBrief];
         if (!b || !briefModal) return;
+        const dom = lastAuditBundle?.domain || "yourcompany.com";
+        const brand = lastAuditBundle?.brand_dna?.brand_name || "your product";
+        const hooks = [
+          `We ran ${dom} through an automated AI search audit and found the exact lines hiding ${brand} from ChatGPT.`,
+          `Instead of juggling five growth subscriptions, here is how ${brand} ships SEO fixes, creator briefs, and lifecycle flows in one queue.`,
+        ];
         document.getElementById("brief-modal-title").textContent = b.name;
         document.getElementById("brief-modal-sub").textContent = b.sub;
         document.getElementById("brief-modal-body").innerHTML = `
           <div style="margin-bottom:12px;"><strong style="font-size:13.5px;">Campaign Angle:</strong> <span style="color:var(--ink-secondary);">${esc(b.angle)}</span></div>
           <div style="margin-bottom:12px;">
-            <strong style="font-size:13.5px;">Pre-Tested 3-Second Hook Options (Creator Voice Preserved):</strong>
-            ${b.hooks.map((h, i) => `
+            <strong style="font-size:13.5px;">Tailored 3-Second Hook Options (${esc(dom)}):</strong>
+            ${hooks.map((h, i) => `
               <div style="padding:11px 13px;margin-top:8px;border-radius:12px;background:var(--bg-canvas);border:1px solid var(--line);font-size:13.5px;">
                 <span class="mono" style="font-size:10.5px;color:var(--ink-muted);">HOOK 0${i + 1}</span>
                 <div>"${esc(h)}"</div>
@@ -734,7 +822,7 @@
             <strong>Escrow Flow:</strong> ${esc(b.escrow)}
           </div>
           <div style="font-size:12px;color:var(--status-warn);">
-            <strong>Mandatory Compliance Gate:</strong> Above-the-fold <code>#ad</code> / paid partnership disclosure verified automatically before escrow release.
+            <strong>Mandatory Compliance Gate:</strong> Above-the-fold <code>#ad</code> / paid partnership disclosure verified before escrow release.
           </div>`;
         briefModal.classList.remove("hidden");
       });
@@ -756,15 +844,30 @@
       });
     });
 
-    // Dynamic MCP snippet origin + copy & live test
+    // Multi-client MCP Config Switcher + Live Test
+    const origin = window.location.origin;
+    const MCP_SNIPPETS = {
+      claude_code: `claude mcp add --transport http marqit ${origin}/mcp`,
+      cursor: JSON.stringify({ mcpServers: { marqit: { url: `${origin}/mcp`, transport: "http" } } }, null, 2),
+      llms: `Read ${origin}/llms.txt and connect to ${origin}/mcp to audit my site and draft AEO fixes.`,
+    };
+    let activeMcpClient = "claude_code";
     const mcpBox = document.getElementById("mcp-preview-box");
-    if (mcpBox) {
-      mcpBox.textContent = `$ set up marqit - ${window.location.origin}/llms.txt\n# MCP endpoint: POST ${window.location.origin}/mcp\n# Read & draft tools active; publish & spend gated by default.`;
+    function renderMcpSnippet() {
+      if (mcpBox) mcpBox.textContent = MCP_SNIPPETS[activeMcpClient];
     }
+    renderMcpSnippet();
+    document.querySelectorAll("[data-mcp-client]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-mcp-client]").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeMcpClient = btn.dataset.mcpClient;
+        renderMcpSnippet();
+      });
+    });
     document.getElementById("copy-agent-cmd")?.addEventListener("click", () => {
-      const cmd = `set up marqit - ${window.location.origin}/llms.txt`;
-      navigator.clipboard?.writeText(cmd);
-      showToast("Copied agent setup command to clipboard.");
+      navigator.clipboard?.writeText(MCP_SNIPPETS[activeMcpClient]);
+      showToast("Copied MCP setup snippet to clipboard.");
     });
     document.getElementById("test-mcp-btn")?.addEventListener("click", async () => {
       const res = await fetch("/mcp", {
@@ -773,7 +876,7 @@
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
       });
       const json = await res.json();
-      document.getElementById("mcp-preview-box").textContent = JSON.stringify(json, null, 2);
+      if (mcpBox) mcpBox.textContent = JSON.stringify(json, null, 2);
       showToast(`Live POST /mcp responded with ${(json.result?.tools || []).length} tools.`);
     });
   }
@@ -787,15 +890,56 @@
       skills: [],
       activeTab: "queue",
       queueFilter: "all",
+      queueViewMode: "preview", // "preview" | "edit"
       selectedCardId: null,
       selectedSkillCategory: "all",
       lastApprovedCardId: null,
+      byok: {
+        provider: sessionStorage.getItem("marqit_byok_provider") || "",
+        key: sessionStorage.getItem("marqit_byok_key") || "",
+      },
     };
+
+    function byokHeaders() {
+      const h = {};
+      if (state.byok.provider && state.byok.key) {
+        h["X-Marqit-Byok-Provider"] = state.byok.provider;
+        h["X-Marqit-Byok-Key"] = state.byok.key;
+      }
+      return h;
+    }
+
+    function updateByokUi() {
+      const btn = document.getElementById("byok-btn");
+      if (!btn) return;
+      if (state.byok.provider && state.byok.key) {
+        btn.textContent = `AI Key: ${state.byok.provider.toUpperCase()} \u2713`;
+        btn.className = "btn btn-ok btn-sm";
+      } else {
+        btn.textContent = "AI Key: Keyless";
+        btn.className = "btn btn-ghost btn-sm";
+      }
+    }
+
+    function switchTab(tabName) {
+      const valid = ["queue", "scoreboard", "brand", "skills", "creators", "lifecycle"];
+      const target = valid.includes(tabName) ? tabName : "queue";
+      state.activeTab = target;
+      document.querySelectorAll(".dash-tab").forEach(t => {
+        const isOn = t.dataset.tab === target;
+        t.classList.toggle("active", isOn);
+        t.setAttribute("aria-selected", String(isOn));
+      });
+      document.querySelectorAll(".dash-panel").forEach(p => {
+        p.classList.toggle("hidden", p.id !== `panel-${target}`);
+      });
+    }
 
     function filteredCards() {
       const all = state.overview?.action_cards || [];
       if (state.queueFilter === "pending") return all.filter(c => c.state === "pending_review");
-      if (state.queueFilter === "approved") return all.filter(c => c.state === "approved_grace_buffer" || c.state === "executed");
+      if (state.queueFilter === "approved") return all.filter(c => c.state === "approved_grace_buffer");
+      if (state.queueFilter === "executed") return all.filter(c => c.state === "executed" || c.state === "published");
       if (state.queueFilter === "snoozed") return all.filter(c => c.state === "snoozed");
       if (state.queueFilter === "rejected") return all.filter(c => c.state === "rejected");
       return all;
@@ -821,6 +965,8 @@
         state.workspaceId = target;
         await loadOverview(target);
       }
+      const tabParam = params.get("tab") || window.location.hash.replace(/^#/, "");
+      if (tabParam) switchTab(tabParam);
     }
 
     async function loadSkills() {
@@ -838,9 +984,22 @@
     function renderAll() {
       const o = state.overview;
       if (!o) return;
+      updateByokUi();
 
-      document.getElementById("dash-wallet-pill").textContent =
-        `${o.wallet.available_formatted} \u00b7 0% Markup`;
+      // Instant brand favicon in top bar
+      const fav = document.getElementById("ws-favicon");
+      const favUrl = o.brand_dna?.visual_tokens?.favicon_url;
+      if (fav) {
+        if (favUrl && !o.brand_dna.domain.includes("acmecloud")) {
+          fav.src = favUrl;
+          fav.style.display = "inline-block";
+          fav.onerror = () => { fav.style.display = "none"; };
+        } else {
+          fav.style.display = "none";
+        }
+      }
+
+      document.getElementById("dash-wallet-pill").textContent = `${o.wallet.available_formatted} \u00b7 0% Markup`;
       const halted = o.policy.autopilot_halted;
       document.getElementById("halted-banner").classList.toggle("hidden", !halted);
       const ksBtn = document.getElementById("kill-switch-btn");
@@ -854,28 +1013,76 @@
       renderLifecycle();
     }
 
+    // Channel-Native Rich Deliverable Renderer
+    function renderRichCardPreview(card) {
+      const text = card.preview_markdown || "";
+      const matches = card.preview_payload?.gate_matches || [];
+      const ch = String(card.channel || "").toLowerCase();
+
+      if (card.dispatch_mode === "code_pr_draft" || ch === "aeo" || ch === "seo") {
+        const cleaned = text.replace(/^```[a-z0-9_-]*\n?/gim, "").replace(/\n?```\s*$/gim, "").trim();
+        const lines = cleaned.split("\n").map(line => {
+          if (/^\+(?!\+\+)/.test(line)) return `<span class="diff-add">${esc(line)}</span>`;
+          if (/^-(?!--)/.test(line)) return `<span class="diff-del">${esc(line)}</span>`;
+          return esc(line);
+        }).join("\n");
+        return `<pre class="code-diff" style="margin:0;max-height:290px;">${lines}</pre>`;
+      }
+
+      if (ch === "lifecycle" || card.skill_slug.includes("email") || card.skill_slug.includes("outbound")) {
+        const subjM = text.match(/^Subject:\s*(.+)$/im);
+        const subject = subjM ? subjM[1].trim() : card.title;
+        const body = text.replace(/^Subject:\s*.+\n?/im, "").trim();
+        return `
+          <div class="email-mockup">
+            <div class="email-mockup-head">
+              <div><strong>Subject:</strong> ${esc(subject)}</div>
+              <div><strong>From:</strong> founder@${esc(state.overview?.brand_dna?.domain || "company.com")} &middot; <strong>Compliance:</strong> Fail-Closed DNC + One-Click Unsub</div>
+            </div>
+            <div class="email-mockup-body">${highlightSlop(body, matches)}</div>
+          </div>`;
+      }
+
+      if (card.dispatch_mode === "copy_and_open" || ch === "community") {
+        return `
+          <div class="social-mockup">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span class="badge badge-amber">Manual Copy &amp; Open Only</span>
+                <span class="mono" style="font-size:11px;color:var(--ink-muted);">Zero Auto-Post Bots</span>
+              </div>
+              <button type="button" class="btn btn-dark btn-xs" id="btn-copy-open-community">Copy &amp; Open Reddit/HN &nearr;</button>
+            </div>
+            <div style="white-space:pre-wrap;font-size:13.5px;color:var(--ink-primary);">${highlightSlop(text, matches)}</div>
+          </div>`;
+      }
+
+      return `<div class="rich-preview-box" style="white-space:pre-wrap;">${highlightSlop(text, matches)}</div>`;
+    }
+
     function renderQueue() {
       const all = state.overview.action_cards || [];
       const counts = {
         all: all.length,
         pending: all.filter(c => c.state === "pending_review").length,
-        approved: all.filter(c => c.state === "approved_grace_buffer" || c.state === "executed").length,
+        approved: all.filter(c => c.state === "approved_grace_buffer").length,
+        executed: all.filter(c => c.state === "executed" || c.state === "published").length,
         snoozed: all.filter(c => c.state === "snoozed").length,
         rejected: all.filter(c => c.state === "rejected").length,
       };
       document.getElementById("tab-queue-count").textContent = String(counts.pending);
 
-      // Update filter pills with live counts
       const filterLabels = {
         all: `All (${counts.all})`,
         pending: `Pending (${counts.pending})`,
-        approved: `Approved (${counts.approved})`,
+        approved: `Undo Buffer (${counts.approved})`,
+        executed: `Shipped (${counts.executed})`,
         snoozed: `Snoozed (${counts.snoozed})`,
         rejected: `Rejected (${counts.rejected})`,
       };
       document.querySelectorAll("[data-qfilter]").forEach(btn => {
         const key = btn.dataset.qfilter;
-        btn.textContent = filterLabels[key];
+        if (filterLabels[key]) btn.textContent = filterLabels[key];
         btn.classList.toggle("active", state.queueFilter === key);
       });
 
@@ -890,7 +1097,7 @@
 
       const listEl = document.getElementById("queue-list");
       if (!cards.length) {
-        listEl.innerHTML = `<div class="card-box" style="text-align:center;color:var(--ink-muted);font-size:13.5px;">No cards in "${esc(state.queueFilter)}". Switch filters or run a skill from Tab 4.</div>`;
+        listEl.innerHTML = `<div class="card-box" style="text-align:center;color:var(--ink-muted);font-size:13.5px;">No cards in "${esc(state.queueFilter)}". Switch filters or run a playbook from Tab 4.</div>`;
       } else {
         listEl.innerHTML = cards.map(c => {
           const isTriaged = c.state !== "pending_review";
@@ -904,7 +1111,7 @@
                   ${verdictBadge(c.verdict)}
                 </div>
               </div>
-              <div style="font-weight:700;font-size:14px;color:var(--ink-primary);margin-bottom:3px;">${esc(c.title)}</div>
+              <div style="font-weight:600;font-size:14px;color:var(--ink-primary);margin-bottom:3px;">${esc(c.title)}</div>
               <div style="font-size:12.5px;color:var(--ink-secondary);">${esc(c.summary)}</div>
             </button>`;
         }).join("");
@@ -919,44 +1126,78 @@
 
       const detailEl = document.getElementById("queue-detail");
       if (!selected) {
-        detailEl.innerHTML = `<div style="padding:28px 12px;text-align:center;color:var(--ink-muted);">All caught up in this view. Click <strong>Run 5-Pillar Mission</strong> or switch filters to review triaged items.</div>`;
+        detailEl.innerHTML = `<div style="padding:28px 12px;text-align:center;color:var(--ink-muted);">All caught up in this view. Click <strong>Run 5-Pillar Mission</strong> or switch filters to review items.</div>`;
         return;
       }
 
       const words = selected.preview_markdown.trim() ? selected.preview_markdown.trim().split(/\s+/).length : 0;
       const chars = selected.preview_markdown.length;
+      const issues = selected.preview_payload?.gate_issues || [];
+      const secsLeft = selected.execute_after
+        ? Math.max(0, Math.ceil((new Date(selected.execute_after).getTime() - Date.now()) / 1000))
+        : 0;
 
       detailEl.innerHTML = `
-        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
           <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
             ${stateBadge(selected.state)}
             <span class="badge badge-neutral">${esc(selected.skill_slug)}</span>
-            <span class="badge badge-violet">${esc(selected.dispatch_mode)}</span>
             ${verdictBadge(selected.verdict)}
             <span class="badge badge-emerald">Voice ${selected.brand_voice_score}/100</span>
-            <span class="badge badge-emerald">Anti-Slop ${selected.anti_slop_score}/100</span>
+            <span class="badge ${selected.anti_slop_score >= 85 ? "badge-emerald" : "badge-amber"}">Anti-Slop ${selected.anti_slop_score}/100</span>
           </div>
-          <span class="mono" style="font-size:11.5px;color:var(--ink-muted);">SHA256: ${esc(selected.artifact_sha256.slice(0, 12))}</span>
+          <span class="mono" style="font-size:11px;color:var(--ink-muted);">SHA256: ${esc(selected.artifact_sha256.slice(0, 12))}</span>
         </div>
-        <h2 style="font-size:24px;margin-bottom:6px;">${esc(selected.title)}</h2>
-        <p style="color:var(--ink-secondary);margin:0 0 14px;">${esc(selected.summary)}</p>
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
-          <label for="card-editor" class="mono" style="font-size:11px;color:var(--ink-muted);">EDITABLE DELIVERABLE PREVIEW (Re-runs Rust Anti-Slop &amp; Voice gates on Save Edit)</label>
-          <span id="editor-stats" class="mono" style="font-size:11px;color:var(--ink-muted);">${words} words &middot; ${chars} chars</span>
+
+        <h2 style="font-size:23px;margin-bottom:6px;">${esc(selected.title)}</h2>
+        <p style="color:var(--ink-secondary);margin:0 0 12px;font-size:14px;">${esc(selected.summary)}</p>
+
+        ${selected.trigger_reason ? `<div class="provenance-bar"><strong>Why this card:</strong> <span>${esc(selected.trigger_reason)}</span></div>` : ""}
+
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+          <div class="preview-tabs" role="tablist">
+            <button type="button" class="preview-tab ${state.queueViewMode === "preview" ? "active" : ""}" data-qmode="preview">Rich Preview</button>
+            <button type="button" class="preview-tab ${state.queueViewMode === "edit" ? "active" : ""}" data-qmode="edit">Edit Markdown</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            ${issues.length ? `<button type="button" class="btn btn-ghost btn-xs" id="btn-card-deslop">1-Click De-Slop (${issues.length})</button>` : ""}
+            <span id="editor-stats" class="mono" style="font-size:11px;color:var(--ink-muted);">${words} words &middot; ${chars} chars</span>
+          </div>
         </div>
-        <textarea id="card-editor" class="textarea-box">${esc(selected.preview_markdown)}</textarea>
+
+        <div id="card-rich-view" class="${state.queueViewMode === "preview" ? "" : "hidden"}">${renderRichCardPreview(selected)}</div>
+        <textarea id="card-editor" class="textarea-box ${state.queueViewMode === "edit" ? "" : "hidden"}">${esc(selected.preview_markdown)}</textarea>
+
+        ${selected.state === "approved_grace_buffer" ? `
+          <div class="countdown-bar" id="grace-countdown-bar" data-card-id="${esc(selected.id)}" data-execute-after="${esc(selected.execute_after || "")}">
+            <span>Undo Grace Buffer: <strong id="grace-secs">${secsLeft}s</strong> before settling (Press <code>Z</code> to Undo)</span>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="btn btn-ghost btn-xs" id="btn-undo-bar">Undo (Z)</button>
+              <button type="button" class="btn btn-ok btn-xs" id="btn-finalize-now">Ship Now &check;</button>
+            </div>
+          </div>` : ""}
+
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;">
           <div style="display:flex;flex-wrap:wrap;gap:8px;">
             <button type="button" class="btn btn-dark" id="btn-approve">Approve &amp; Stage (1)</button>
             <button type="button" class="btn btn-ghost" id="btn-edit-approve">Save Edit &amp; Approve</button>
             <button type="button" class="btn btn-ghost" id="btn-snooze">Snooze 48h (H)</button>
             <button type="button" class="btn btn-ghost" id="btn-reject" style="color:var(--status-err);">Reject (2)</button>
-            ${selected.state === "approved_grace_buffer" ? `<button type="button" class="btn btn-ghost" id="btn-undo">Undo Grace Buffer (Z)</button>` : ""}
           </div>
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-copy-deliverable">Copy Deliverable</button>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-download-deliverable">Download</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-copy-deliverable">Copy</button>
+          </div>
         </div>
         ${selected.receipt_hash ? `<div class="mono" style="margin-top:12px;padding:9px 12px;border-radius:10px;background:var(--status-ok-bg);border:1px solid var(--status-ok-border);font-size:11.5px;color:var(--status-ok);">SHA-256 Receipt Chained: ${esc(selected.receipt_hash)}</div>` : ""}
       `;
+
+      detailEl.querySelectorAll("[data-qmode]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.queueViewMode = btn.dataset.qmode;
+          renderQueue();
+        });
+      });
 
       const ed = document.getElementById("card-editor");
       ed?.addEventListener("input", () => {
@@ -967,12 +1208,58 @@
       document.getElementById("btn-edit-approve")?.addEventListener("click", () => triageCurrent("edit_approve", ed.value));
       document.getElementById("btn-snooze")?.addEventListener("click", () => triageCurrent("snooze"));
       document.getElementById("btn-reject")?.addEventListener("click", () => triageCurrent("reject"));
-      document.getElementById("btn-undo")?.addEventListener("click", () => triageCurrent("undo"));
+      document.getElementById("btn-undo-bar")?.addEventListener("click", () => triageCurrent("undo"));
+      document.getElementById("btn-finalize-now")?.addEventListener("click", () => triageCurrent("finalize"));
       document.getElementById("btn-copy-deliverable")?.addEventListener("click", () => {
         navigator.clipboard?.writeText(ed.value);
-        showToast("Copied deliverable markdown to clipboard.");
+        showToast("Copied deliverable to clipboard.");
+      });
+      document.getElementById("btn-download-deliverable")?.addEventListener("click", () => {
+        downloadTextFile(`${selected.skill_slug}.md`, ed.value);
+        showToast(`Downloaded ${selected.skill_slug}.md`);
+      });
+      document.getElementById("btn-copy-open-community")?.addEventListener("click", () => {
+        navigator.clipboard?.writeText(ed.value);
+        showToast("Copied reply! Paste manually into Reddit or HN (zero posting bots).");
+      });
+      document.getElementById("btn-card-deslop")?.addEventListener("click", async () => {
+        const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/deslop`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: ed.value, channel: selected.channel }),
+        });
+        const data = await res.json();
+        if (res.ok) {
+          ed.value = data.cleaned_text;
+          state.queueViewMode = "edit";
+          showToast(`Cleaned clichés — Anti-Slop now ${data.gate.anti_slop_score}/100. Click Save Edit & Approve.`);
+          renderQueue();
+          document.getElementById("card-editor").value = data.cleaned_text;
+        }
       });
     }
+
+    // Live 1-second grace-buffer countdown tick & auto-finalize
+    setInterval(async () => {
+      const bar = document.getElementById("grace-countdown-bar");
+      if (!bar || !state.workspaceId) return;
+      const exp = bar.dataset.executeAfter;
+      const cid = bar.dataset.cardId;
+      if (!exp || !cid) return;
+      const left = Math.max(0, Math.ceil((new Date(exp).getTime() - Date.now()) / 1000));
+      const el = document.getElementById("grace-secs");
+      if (el) el.textContent = `${left}s`;
+      if (left === 0 && !bar.dataset.finalizing) {
+        bar.dataset.finalizing = "1";
+        await fetch(`/api/v1/workspaces/${state.workspaceId}/queue/${cid}/decision`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "finalize" }),
+        });
+        showToast("Grace buffer elapsed — card settled as Shipped.");
+        await loadOverview(state.workspaceId);
+      }
+    }, 1000);
 
     async function triageCurrent(action, editedMarkdown) {
       const card = currentCard();
@@ -987,17 +1274,17 @@
         body: JSON.stringify({ action, edited_markdown: editedMarkdown || null }),
       });
       const data = await res.json();
-      if (!res.ok) {
-        showToast(data.error || "Decision blocked");
-        return;
-      }
+      if (!res.ok) { showToast(data.error || "Decision blocked"); return; }
+
       if (action === "approve" || action === "edit_approve") {
         state.lastApprovedCardId = card.id;
-        showToast(`Approved "${card.title}" into 45s undo buffer.`, "Undo (Z)", () => undoCard(card.id));
+        showToast(`Approved "${card.title}" into live ${state.overview.policy.grace_buffer_secs || 45}s undo buffer.`, "Undo (Z)", () => undoCard(card.id));
+      } else if (action === "finalize") {
+        showToast(`"${card.title}" settled as Shipped.`);
       } else {
         showToast(`Card marked ${action}.`);
       }
-      if (action !== "undo" && state.queueFilter === "pending" && nextCandidate) {
+      if (action !== "undo" && action !== "finalize" && state.queueFilter === "pending" && nextCandidate) {
         state.selectedCardId = nextCandidate.id;
       }
       await loadOverview(state.workspaceId);
@@ -1016,39 +1303,80 @@
     function renderScoreboard() {
       const audit = state.overview.latest_audit;
       const sc = audit?.scorecard;
-      const kpiEl = document.getElementById("scoreboard-kpis");
+      const dns = audit?.dns || {};
       const aeoScore = sc?.aeo_technical_score != null ? sc.aeo_technical_score : null;
+      const liveCit = audit?.aeo?.live_citation_pct;
       const seoScore = sc?.seo_score ?? 0;
       const gtmScore = sc?.gtm_score ?? 0;
-      const overlap = Number(audit?.pseo?.max_category_ngram_overlap_pct ?? 0);
-      const interval = sc ? `[${sc.aeo_interval[0]}..${sc.aeo_interval[1]}]` : "[--]";
+      const pseo = audit?.pseo || { total_pages: 0, indexable_pages: 0, max_category_ngram_overlap_pct: null };
 
-      kpiEl.innerHTML = `
+      document.getElementById("scoreboard-kpis").innerHTML = `
         <div class="kpi-card">
-          <div class="cell-kicker"><span>AEO Technical</span><span class="badge badge-amber">Partial Tech Only</span></div>
+          <div class="cell-kicker"><span>AI Search Readiness</span><span class="badge ${liveCit != null ? "badge-ship" : "badge-amber"}">${liveCit != null ? "Live Probed" : "Technical Only"}</span></div>
           <div class="kpi-val">${aeoScore != null ? aeoScore : "BLOCK"}</div>
           <div class="meter-track" style="height:6px;margin-bottom:8px;"><div class="meter-fill ${aeoScore != null && aeoScore >= 70 ? "emerald" : "coral"}" style="width:${aeoScore ?? 0}%;"></div></div>
-          <div class="mono" style="font-size:11.5px;color:var(--ink-muted);">Composite ${interval} &middot; L3 NOT_SCORED</div>
+          <div class="mono" style="font-size:11.5px;color:var(--ink-muted);">${liveCit != null ? `Live Citations: ${liveCit}% (${audit.aeo.overall_score}/100 composite)` : "Connect BYOK key below for live citations"}</div>
         </div>
         <div class="kpi-card">
           <div class="cell-kicker"><span>Technical SEO</span><span class="badge badge-ship">Measured</span></div>
           <div class="kpi-val">${sc?.seo_score ?? "--"}</div>
           <div class="meter-track" style="height:6px;margin-bottom:8px;"><div class="meter-fill ${seoScore >= 70 ? "emerald" : "coral"}" style="width:${seoScore}%;"></div></div>
-          <div class="mono" style="font-size:11.5px;color:var(--ink-muted);">${audit?.seo?.findings?.length ?? 0} findings &middot; ${audit?.seo?.pages_crawled ?? 0} page(s)</div>
+          <div class="mono" style="font-size:11.5px;color:var(--ink-muted);">${audit?.seo?.pages_crawled ?? 1} page(s) &middot; ${audit?.seo?.ttfb_ms ?? 0}ms TTFB &middot; ${audit?.seo?.findings?.length ?? 0} findings</div>
         </div>
         <div class="kpi-card">
-          <div class="cell-kicker"><span>GTM Readiness</span><span class="badge badge-ship">Measured</span></div>
+          <div class="cell-kicker"><span>GTM &amp; Email DNS</span><span class="badge ${dns.spf_present && dns.dmarc_present ? "badge-ship" : "badge-amber"}">SPF ${dns.spf_present ? "\u2713" : "\u2717"} &middot; DMARC ${dns.dmarc_present ? "\u2713" : "\u2717"}</span></div>
           <div class="kpi-val">${sc?.gtm_score ?? "--"}</div>
           <div class="meter-track" style="height:6px;margin-bottom:8px;"><div class="meter-fill emerald" style="width:${gtmScore}%;"></div></div>
-          <div class="mono" style="font-size:11.5px;color:var(--ink-muted);">Revenue Outcomes: Unbound (Connect GA4/Stripe)</div>
+          <div class="mono" style="font-size:11.5px;color:var(--ink-muted);">Sitemap: ${audit?.aeo?.sitemap_present ? `${audit.aeo.sitemap_url_count} URLs` : "Missing"}</div>
         </div>
         <div class="kpi-card">
-          <div class="cell-kicker"><span>pSEO Batch Gate</span><span class="badge badge-emerald">Anti-Thin</span></div>
-          <div class="kpi-val">${audit?.pseo?.indexable_pages ?? 0}/${audit?.pseo?.total_pages ?? 0}</div>
-          <div class="meter-track" style="height:6px;margin-bottom:8px;"><div class="meter-fill ${overlap <= 30 ? "emerald" : "alert"}" style="width:${Math.min(100, Math.round(overlap * 2))}%;"></div></div>
-          <div class="mono" style="font-size:11.5px;color:var(--ink-muted);">Max 5-gram overlap: ${overlap.toFixed(1)}% (&le;30%)</div>
+          <div class="cell-kicker"><span>pSEO Uniqueness</span><span class="badge ${pseo.total_pages > 0 ? "badge-emerald" : "badge-neutral"}">${pseo.total_pages > 0 ? "Measured" : "Not Run Yet"}</span></div>
+          <div class="kpi-val">${pseo.total_pages > 0 ? `${pseo.indexable_pages}/${pseo.total_pages}` : "—"}</div>
+          <div class="meter-track" style="height:6px;margin-bottom:8px;"><div class="meter-fill emerald" style="width:${pseo.total_pages > 0 ? Math.min(100, Math.round((pseo.max_category_ngram_overlap_pct || 0) * 2)) : 0}%;"></div></div>
+          <div class="mono" style="font-size:11.5px;color:var(--ink-muted);">${pseo.total_pages > 0 ? `5-gram overlap: ${Number(pseo.max_category_ngram_overlap_pct || 0).toFixed(1)}% (\u226430%)` : "Run Comparison Playbook to measure"}</div>
         </div>
       `;
+
+      // Live AI Citation Probe Table
+      const probeBadge = document.getElementById("probe-status-badge");
+      const probeResults = audit?.aeo?.live_probe_results || [];
+      const prompts = audit?.aeo?.prompts || [];
+      if (probeResults.length) {
+        probeBadge.textContent = `Live Citations: ${audit.aeo.live_citation_pct}% (${probeResults.filter(r => r.cited).length}/${probeResults.length})`;
+        probeBadge.className = "badge badge-ship";
+        document.getElementById("live-probe-table").innerHTML = `
+          <div style="overflow-x:auto;">
+            <table class="prompt-table">
+              <thead><tr><th>Buyer Prompt</th><th>Engine</th><th>Status</th><th>Verbatim Answer Excerpt</th></tr></thead>
+              <tbody>
+                ${probeResults.map(r => `
+                  <tr>
+                    <td>"${esc(r.prompt)}"</td>
+                    <td class="mono" style="font-size:11.5px;">${esc(r.engine)}</td>
+                    <td><span class="badge ${r.cited ? "badge-ship" : "badge-block"}">${r.cited ? "Cited \u2713" : "Not Cited"}</span></td>
+                    <td style="font-size:12px;color:var(--ink-muted);">${esc(r.excerpt)}...</td>
+                  </tr>`).join("")}
+              </tbody>
+            </table>
+          </div>`;
+      } else {
+        probeBadge.textContent = state.byok.key ? `BYOK ${state.byok.provider.toUpperCase()} Ready` : "Keyless Mode \u00b7 Connect BYOK Key";
+        probeBadge.className = `badge ${state.byok.key ? "badge-emerald" : "badge-amber"}`;
+        document.getElementById("live-probe-table").innerHTML = `
+          <div style="overflow-x:auto;">
+            <table class="prompt-table">
+              <thead><tr><th>Compiled Buyer Prompt (${esc(state.overview.brand_dna?.domain || "")})</th><th>Intent</th><th>Live Citation Status</th></tr></thead>
+              <tbody>
+                ${prompts.map(p => `
+                  <tr>
+                    <td>"${esc(p.prompt)}"</td>
+                    <td class="mono" style="font-size:11.5px;">${esc(p.intent)}</td>
+                    <td><span class="badge badge-neutral">Awaiting Live Probe</span></td>
+                  </tr>`).join("") || `<tr><td colspan="3" style="color:var(--ink-muted);">Scan a domain to compile buyer prompts.</td></tr>`}
+              </tbody>
+            </table>
+          </div>`;
+      }
 
       const bots = audit?.aeo?.bot_matrix || [];
       const searchBots = bots.filter(b => b.class !== "training_opt_out");
@@ -1082,35 +1410,75 @@
       `).join("") || `<div style="color:var(--ink-muted);">Approve a card in the Queue to mint a hash-chained receipt.</div>`;
     }
 
+    // Editable Brand DNA Vault (calls PATCH /brand-dna & re-checks Queue!)
     function renderBrandDna() {
       const dna = state.overview.brand_dna;
       if (!dna) return;
       document.getElementById("dna-version-badge").textContent = `v${dna.version}`;
+      const comps = (dna.competitors || []).map(c => c.name || c).filter(Boolean);
+      const claims = (dna.verified_claims || []).map(c => c.statement || c).filter(Boolean);
+      const banned = dna.banned_terms || [];
+
       document.getElementById("dna-vault-body").innerHTML = `
-        <h3 style="font-size:22px;margin-bottom:4px;">${esc(dna.brand_name)} <span class="mono" style="font-size:13px;color:var(--ink-muted);">(${esc(dna.domain)})</span></h3>
-        <p style="margin:0 0 12px;color:var(--ink-secondary);">${esc(dna.one_liner)}</p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
-          <span class="badge badge-violet">${esc(dna.category)}</span>
-          ${dna.visual_tokens.primary_hex ? `<span class="badge badge-neutral"><span style="width:10px;height:10px;border-radius:50%;background:${esc(dna.visual_tokens.primary_hex)};display:inline-block;"></span> ${esc(dna.visual_tokens.primary_hex)}</span>` : ""}
-          ${(dna.detected_stack || []).map(s => `<span class="badge badge-emerald">${esc(s)}</span>`).join("")}
-        </div>
-        <div style="margin-bottom:12px;">
-          <strong style="font-size:13px;">ICP Summary:</strong>
-          <div style="font-size:13.5px;color:var(--ink-secondary);">${esc(dna.icp_summary)}</div>
-        </div>
-        <div style="margin-bottom:12px;">
-          <strong style="font-size:13px;">Verified Claims Registry (Ground Truth Only):</strong>
-          <ul style="margin:6px 0;padding-left:18px;font-size:13px;color:var(--ink-secondary);">
-            ${(dna.verified_claims || []).map(c => `<li>${esc(c.statement)}</li>`).join("") || "<li>No numeric claims added yet. Copy engine will never fabricate stats.</li>"}
-          </ul>
-        </div>
-        <div>
-          <strong style="font-size:13px;">Banned Hype Lexicon:</strong>
-          <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;">
-            ${(dna.banned_terms || []).map(t => `<span class="badge badge-block">${esc(t)}</span>`).join("")}
+        <form id="brand-dna-form">
+          <div class="split-2" style="gap:10px;">
+            <div class="field-group">
+              <label class="field-label" for="dna-brand-name">Brand Name</label>
+              <input id="dna-brand-name" class="field-input" value="${esc(dna.brand_name)}" required />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="dna-category">Category</label>
+              <input id="dna-category" class="field-input" value="${esc(dna.category)}" />
+            </div>
           </div>
-        </div>
+          <div class="field-group">
+            <label class="field-label" for="dna-one-liner">Positioning One-Liner</label>
+            <input id="dna-one-liner" class="field-input" value="${esc(dna.one_liner)}" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="dna-icp">Target Buyer (ICP Summary)</label>
+            <textarea id="dna-icp" class="field-input" rows="2">${esc(dna.icp_summary)}</textarea>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="dna-competitors">Tracked Competitors (comma-separated)</label>
+            <input id="dna-competitors" class="field-input mono" value="${esc(comps.join(", "))}" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="dna-claims">Verified Claims Registry (one per line — never fabricated)</label>
+            <textarea id="dna-claims" class="field-input" rows="3">${esc(claims.join("\n"))}</textarea>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="dna-banned">Banned Hype Terms (comma-separated)</label>
+            <input id="dna-banned" class="field-input mono" value="${esc(banned.join(", "))}" />
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;">
+            <span class="mono" style="font-size:11px;color:var(--ink-muted);">Domain: ${esc(dna.domain)} &middot; Stack: ${(dna.detected_stack || []).join(", ")}</span>
+            <button type="submit" class="btn btn-dark btn-sm">Save Brand DNA &amp; Re-Check Queue</button>
+          </div>
+        </form>
       `;
+
+      document.getElementById("brand-dna-form")?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const patch = {
+          brand_name: document.getElementById("dna-brand-name").value.trim(),
+          category: document.getElementById("dna-category").value.trim(),
+          one_liner: document.getElementById("dna-one-liner").value.trim(),
+          icp_summary: document.getElementById("dna-icp").value.trim(),
+          competitors: document.getElementById("dna-competitors").value.split(",").map(s => s.trim()).filter(Boolean).map(name => ({ name })),
+          verified_claims: document.getElementById("dna-claims").value.split("\n").map(s => s.trim()).filter(Boolean).map(statement => ({ statement })),
+          banned_terms: document.getElementById("dna-banned").value.split(",").map(s => s.trim()).filter(Boolean),
+        };
+        const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/brand-dna`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(patch),
+        });
+        if (res.ok) {
+          showToast("Brand DNA updated and pending queue cards re-checked!");
+          await loadOverview(state.workspaceId);
+        }
+      });
     }
 
     function formatLicenseBadge(attr) {
@@ -1154,11 +1522,12 @@
         return;
       }
 
+      const modeBadge = state.byok.key ? `BYOK ${state.byok.provider.toUpperCase()}` : "Keyless";
       grid.innerHTML = filtered.map(s => `
         <div class="card-box" style="display:flex;flex-direction:column;justify-content:space-between;padding:16px;">
           <div>
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
-              <span class="badge badge-emerald">Keyless</span>
+              <span class="badge badge-emerald">${esc(modeBadge)}</span>
               <span class="badge badge-neutral">${esc(formatLicenseBadge(s.source_attribution))}</span>
             </div>
             <strong style="font-size:15px;">${esc(s.name)}</strong>
@@ -1176,16 +1545,21 @@
         btn.addEventListener("click", async () => {
           const slug = btn.dataset.runSkill;
           btn.disabled = true;
-          const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/skills/${slug}/run`, { method: "POST" });
+          btn.textContent = state.byok.key ? "Synthesizing..." : "Staging...";
+          const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/skills/${slug}/run`, {
+            method: "POST",
+            headers: byokHeaders(),
+          });
           const data = await res.json();
           if (!res.ok) {
             btn.disabled = false;
+            btn.innerHTML = "Run &rarr; Queue";
             showToast(data.error || "Skill blocked");
             return;
           }
           btn.textContent = "Staged \u2713";
           btn.className = "btn btn-ok btn-sm";
-          showToast(`Skill "${slug}" staged in Autopilot Queue.`);
+          showToast(`Skill "${slug}" staged in Autopilot Queue.`, "Open Queue", () => switchTab("queue"));
           await loadOverview(state.workspaceId);
           setTimeout(() => {
             btn.disabled = false;
@@ -1196,6 +1570,7 @@
       });
     }
 
+    // Creator Hub (BYOC + Full Interactive FTC-Gated Escrow FSM)
     function renderCreators() {
       const o = state.overview;
       const audit = o.latest_audit;
@@ -1228,14 +1603,14 @@
           <div>
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
               <strong>${esc(c.display_name)}</strong>
-              <span class="badge badge-ship">${c.icp_fit_score}% fit</span>
+              <span class="badge ${c.custom_added ? "badge-dark" : "badge-ship"}">${c.custom_added ? "BYOC \u00b7 " : ""}${c.icp_fit_score}% fit</span>
             </div>
             <div class="mono" style="font-size:11.5px;color:var(--ink-muted);margin:3px 0 6px;">${esc(c.handle)} &middot; ${esc(c.channel)} &middot; Consistency ${(c.steadiness_bps / 100).toFixed(0)}%</div>
             <div style="font-size:12.5px;color:var(--ink-secondary);margin-bottom:10px;">${esc(c.deliverable_format)}</div>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
             <strong class="mono">$${(c.base_price_cents / 100).toFixed(0)}</strong>
-            <button type="button" class="btn btn-dark btn-sm" data-book-creator="${esc(c.handle)}" data-book-name="${esc(c.display_name)}" data-book-ch="${esc(c.channel)}" data-book-cents="${c.base_price_cents}">Book to 0% Escrow</button>
+            <button type="button" class="btn btn-dark btn-xs" data-book-creator="${esc(c.handle)}" data-book-name="${esc(c.display_name)}" data-book-ch="${esc(c.channel)}" data-book-cents="${c.base_price_cents}">Book to 0% Escrow</button>
           </div>
         </div>
       `).join("");
@@ -1253,22 +1628,71 @@
             }),
           });
           if (res.ok) {
-            showToast(`Booked ${btn.dataset.bookName} into 0%-markup double-entry escrow.`);
+            showToast(`Booked ${btn.dataset.bookName} into 0%-markup escrow + minted public brief link.`);
             await loadOverview(state.workspaceId);
           }
         });
       });
 
       const deals = o.creator_deals || [];
-      document.getElementById("dash-deals-list").innerHTML = deals.map(d => `
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px;gap:8px;flex-wrap:wrap;">
-          <div><strong>${esc(d.creator_name)}</strong> <span class="mono" style="color:var(--ink-muted);">(${esc(d.creator_handle)} &middot; code ${esc(d.promo_code)})</span></div>
-          <div style="display:flex;gap:8px;align-items:center;">
-            <span class="badge badge-emerald">${esc(d.status)}</span>
-            <strong class="mono">$${(d.agreed_total_cents / 100).toFixed(0)}</strong>
-          </div>
-        </div>
-      `).join("") || `<div style="font-size:13px;color:var(--ink-muted);">No active creator bookings yet. Click "Book to 0% Escrow" above to test the balanced ledger.</div>`;
+      document.getElementById("dash-deals-list").innerHTML = deals.map(d => {
+        let actionHtml = "";
+        if (d.status === "booked") {
+          actionHtml = `<button type="button" class="btn btn-dark btn-xs" data-adv-deal="${esc(d.id)}" data-adv-next="brief_sent" data-brief-url="${esc(d.brief_url || "")}">Send Brief &amp; Copy Link</button>`;
+        } else if (d.status === "brief_sent") {
+          actionHtml = `
+            <div style="display:flex;gap:6px;flex-wrap:wrap;width:100%;">
+              <input type="text" class="dash-input" id="ftc-cap-${esc(d.id)}" value="Honest product teardown #ad — link in bio!" placeholder="Paste creator post caption to verify #ad..." style="flex:1;min-width:180px;" />
+              <button type="button" class="btn btn-dark btn-xs" data-adv-deal="${esc(d.id)}" data-adv-next="ftc_verified">Verify FTC #ad</button>
+            </div>`;
+        } else if (d.status === "ftc_verified") {
+          actionHtml = `<button type="button" class="btn btn-ok btn-xs" data-adv-deal="${esc(d.id)}" data-adv-next="paid">Release $${(d.agreed_total_cents / 100).toFixed(0)} Payout (0% Fee)</button>`;
+        } else if (d.status === "paid") {
+          actionHtml = `<span class="badge badge-ship">Paid Out &middot; $0 Platform Fee</span>`;
+        }
+        return `
+          <div class="deal-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div>
+                <strong>${esc(d.creator_name)}</strong>
+                <span class="mono" style="font-size:11.5px;color:var(--ink-muted);">(${esc(d.creator_handle)} &middot; code ${esc(d.promo_code)})</span>
+              </div>
+              <div style="display:flex;gap:6px;align-items:center;">
+                ${d.brief_url ? `<a href="${esc(d.brief_url)}" target="_blank" rel="noopener" class="btn btn-ghost btn-xs">Brief &nearr;</a>` : ""}
+                <span class="badge ${d.status === "paid" ? "badge-ship" : "badge-amber"}">${esc(d.status)}</span>
+                <strong class="mono">$${(d.agreed_total_cents / 100).toFixed(0)}</strong>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">${actionHtml}</div>
+          </div>`;
+      }).join("") || `<div style="font-size:13px;color:var(--ink-muted);">No active creator deals yet. Score a creator above or click "Book to 0% Escrow" to test the full FTC-gated escrow FSM.</div>`;
+
+      document.querySelectorAll("[data-adv-deal]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const dealId = btn.dataset.advDeal;
+          const next = btn.dataset.advNext;
+          const payload = { next_status: next };
+          if (next === "ftc_verified") {
+            payload.post_caption = document.getElementById(`ftc-cap-${dealId}`)?.value || "";
+          }
+          const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/ugc/deals/${dealId}/advance`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json();
+          if (!res.ok) { showToast(data.error || "Transition blocked"); return; }
+          if (next === "brief_sent" && btn.dataset.briefUrl) {
+            navigator.clipboard?.writeText(btn.dataset.briefUrl);
+            showToast(`Brief marked sent & copied share link: ${btn.dataset.briefUrl}`);
+          } else if (next === "paid") {
+            showToast("Escrow released to Creator Payable at $0.00 platform fee!");
+          } else {
+            showToast(`Deal advanced -> ${next}.`);
+          }
+          await loadOverview(state.workspaceId);
+        });
+      });
 
       const brief = audit?.ugc_brief;
       if (brief) {
@@ -1277,7 +1701,7 @@
           <div class="mono" style="font-size:11.5px;padding:8px 10px;border-radius:8px;background:var(--bg-subtle);margin-bottom:12px;">
             Shortlink: /r/${esc(brief.short_code)} &middot; Promo: ${esc(brief.promo_code)}
           </div>
-          <strong style="font-size:13px;">3-Second Hooks ($0.67/clip AI Pre-Test):</strong>
+          <strong style="font-size:13px;">3-Second Hooks (Pre-Test -> Scale):</strong>
           ${(brief.hook_variants_3s || []).map(h => `
             <div style="padding:11px 13px;margin:8px 0;border-radius:12px;border:1px solid var(--line);background:var(--bg-canvas);font-size:13px;">
               <div class="mono" style="font-size:11px;color:var(--ink-muted);">${esc(h.angle)}</div>
@@ -1289,7 +1713,15 @@
       }
     }
 
+    // Lifecycle Blueprints + Interactive Policy Form + Visible DNC Table + Copyable MCP Config
     function renderLifecycle() {
+      const dns = state.overview.latest_audit?.dns || {};
+      const dnsBadge = document.getElementById("dns-ready-badge");
+      if (dnsBadge) {
+        dnsBadge.textContent = `SPF ${dns.spf_present ? "\u2713" : "\u2717"} \u00b7 DMARC ${dns.dmarc_present ? "\u2713" : "\u2717"}`;
+        dnsBadge.className = `badge ${dns.spf_present && dns.dmarc_present ? "badge-ship" : "badge-amber"}`;
+      }
+
       const bps = state.overview.blueprints || [];
       document.getElementById("dash-blueprints-list").innerHTML = bps.map(bp => `
         <div style="padding:12px 0;border-bottom:1px solid var(--line);">
@@ -1313,51 +1745,95 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ status: btn.dataset.bpNext }),
           });
-          showToast(`Blueprint ${btn.dataset.bpSlug} \u2192 ${btn.dataset.bpNext}`);
+          showToast(`Blueprint ${btn.dataset.bpSlug} -> ${btn.dataset.bpNext}`);
           await loadOverview(state.workspaceId);
         });
       });
 
+      // Visible DNC Suppression Table with Remove button
+      const dncList = state.overview.dnc || [];
+      document.getElementById("dnc-count-badge").textContent = `${dncList.length} Suppressed`;
+      document.getElementById("dnc-list-body").innerHTML = dncList.length
+        ? dncList.map(item => `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed var(--line);font-family:var(--font-mono);font-size:12px;">
+              <div><strong>${esc(item.email)}</strong> <span style="color:var(--ink-muted);">(${esc(item.channel || "email")} &middot; ${esc(item.reason || "manual")})</span></div>
+              <button type="button" class="btn btn-ghost btn-xs" data-del-dnc="${esc(item.email)}">Remove</button>
+            </div>`).join("")
+        : `<div style="font-size:12.5px;color:var(--ink-muted);">No suppressed addresses yet. Any email added here or unsubscribed via RFC 8058 is permanently blocked across flows.</div>`;
+
+      document.querySelectorAll("[data-del-dnc]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const email = btn.dataset.delDnc;
+          await fetch(`/api/v1/workspaces/${state.workspaceId}/dnc/${encodeURIComponent(email)}`, { method: "DELETE" });
+          showToast(`Removed ${email} from DNC registry.`);
+          await loadOverview(state.workspaceId);
+        });
+      });
+
+      // Interactive Policy Form
       const p = state.overview.policy;
+      const capUsd = ((p.daily_spend_cap_micro_usd || 20000000) / 1_000_000).toFixed(2);
       document.getElementById("policy-controls").innerHTML = `
-        <div class="mono" style="font-size:12px;line-height:1.85;">
-          Default Level: <strong>${esc(p.default_level)}</strong> &middot;
-          Daily Cap: <strong>$${(p.daily_spend_cap_micro_usd / 1_000_000).toFixed(2)}</strong> &middot;
-          Max Budget Shift: <strong>${p.max_budget_shift_pct}%</strong> (hard max 20%) &middot;
-          Undo Buffer: <strong>${p.grace_buffer_secs}s</strong>
-        </div>
+        <form id="policy-form">
+          <div class="field-group">
+            <label class="field-label" for="pol-level">Autopilot Trust Level</label>
+            <select id="pol-level" class="field-input">
+              <option value="L1_Copilot" ${p.default_level === "L1_Copilot" ? "selected" : ""}>Level 1 &middot; Co-Pilot (100% Manual Approval)</option>
+              <option value="L2_Guarded" ${p.default_level === "L2_Guarded" ? "selected" : ""}>Level 2 &middot; Guarded Autopilot (Timed Undo)</option>
+              <option value="L3_PolicyBounded" ${p.default_level === "L3_PolicyBounded" ? "selected" : ""}>Level 3 &middot; Policy-Bounded Autopilot</option>
+            </select>
+          </div>
+          <div class="split-2" style="gap:10px;">
+            <div class="field-group">
+              <label class="field-label" for="pol-cap">Daily Spend Cap ($ USD)</label>
+              <input id="pol-cap" class="field-input mono" type="number" min="0" step="1" value="${esc(capUsd)}" />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="pol-grace">Undo Grace Buffer (secs)</label>
+              <input id="pol-grace" class="field-input mono" type="number" min="15" max="300" step="5" value="${esc(p.grace_buffer_secs || 45)}" />
+            </div>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <span class="mono" style="font-size:11px;color:var(--ink-muted);">Max budget shift clamped &le;20%</span>
+            <button type="submit" class="btn btn-dark btn-sm">Save Guardrail Policy</button>
+          </div>
+        </form>
       `;
+
+      document.getElementById("policy-form")?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const body = {
+          default_level: document.getElementById("pol-level").value,
+          daily_spend_cap_micro_usd: Math.round(Number(document.getElementById("pol-cap").value || 0) * 1_000_000),
+          grace_buffer_secs: Number(document.getElementById("pol-grace").value || 45),
+        };
+        const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/policy`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        if (res.ok) {
+          showToast("Autopilot guardrail policy saved.");
+          await loadOverview(state.workspaceId);
+        }
+      });
     }
 
-    // Queue filter buttons
+    // Event bindings across tabs & modals
     document.querySelectorAll("[data-qfilter]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        state.queueFilter = btn.dataset.qfilter;
-        renderQueue();
-      });
+      btn.addEventListener("click", () => { state.queueFilter = btn.dataset.qfilter; renderQueue(); });
     });
 
-    // Tabs
     document.querySelectorAll(".dash-tab").forEach(tab => {
-      tab.addEventListener("click", () => {
-        document.querySelectorAll(".dash-tab").forEach(t => {
-          t.classList.remove("active");
-          t.setAttribute("aria-selected", "false");
-        });
-        document.querySelectorAll(".dash-panel").forEach(p => p.classList.add("hidden"));
-        tab.classList.add("active");
-        tab.setAttribute("aria-selected", "true");
-        state.activeTab = tab.dataset.tab;
-        document.getElementById(`panel-${tab.dataset.tab}`).classList.remove("hidden");
-      });
+      tab.addEventListener("click", () => switchTab(tab.dataset.tab));
     });
 
-    // Workspace switch & live scan
     document.getElementById("workspace-select")?.addEventListener("change", e => {
       state.workspaceId = e.target.value;
       state.selectedCardId = null;
       loadOverview(state.workspaceId);
     });
+
     document.getElementById("dash-scan-form")?.addEventListener("submit", async e => {
       e.preventDefault();
       const input = document.getElementById("dash-scan-input");
@@ -1366,7 +1842,7 @@
       if (!raw) return;
       scanBtn.disabled = true;
       scanBtn.textContent = "Scanning...";
-      showToast(`Crawling ${raw} in Rust...`);
+      showToast(`Running multi-page audit on ${raw}...`);
       try {
         const res = await fetch("/api/audit/instant", {
           method: "POST",
@@ -1378,11 +1854,118 @@
         input.value = "";
         state.selectedCardId = null;
         await loadWorkspaces(data.workspace_id);
-        showToast(`Loaded live workspace for ${data.domain}.`);
+        showToast(`Loaded private workspace for ${data.domain} (${data.seo.pages_crawled} page(s)).`);
       } finally {
         scanBtn.disabled = false;
         scanBtn.textContent = "Scan";
       }
+    });
+
+    // Export Fix Kit from Top Bar
+    document.getElementById("dash-export-kit-btn")?.addEventListener("click", async () => {
+      if (!state.workspaceId) return;
+      const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/export/aeo-kit`);
+      if (res.ok) {
+        const kit = await res.json();
+        downloadTextFile(`${kit.domain}-marqit-aeo-kit.md`, kit.files["MARQIT_PATCH.md"]);
+        showToast(`Downloaded ${kit.domain}-marqit-aeo-kit.md`);
+      }
+    });
+
+    // BYOK Modal Controls
+    const byokModal = document.getElementById("byok-modal");
+    function openByokModal() {
+      document.getElementById("byok-provider").value = state.byok.provider || "perplexity";
+      document.getElementById("byok-key-input").value = state.byok.key || "";
+      byokModal?.classList.remove("hidden");
+    }
+    document.getElementById("byok-btn")?.addEventListener("click", openByokModal);
+    document.getElementById("byok-modal-close")?.addEventListener("click", () => byokModal?.classList.add("hidden"));
+    byokModal?.addEventListener("click", e => { if (e.target === byokModal) byokModal.classList.add("hidden"); });
+    document.getElementById("byok-form")?.addEventListener("submit", e => {
+      e.preventDefault();
+      const prov = document.getElementById("byok-provider").value;
+      const key = document.getElementById("byok-key-input").value.trim();
+      state.byok = { provider: prov, key };
+      if (key) {
+        sessionStorage.setItem("marqit_byok_provider", prov);
+        sessionStorage.setItem("marqit_byok_key", key);
+        showToast(`Connected ${prov.toUpperCase()} in browser session ($0 platform markup).`);
+      }
+      byokModal?.classList.add("hidden");
+      updateByokUi();
+      renderScoreboard();
+      renderSkills();
+    });
+    document.getElementById("byok-clear-btn")?.addEventListener("click", () => {
+      state.byok = { provider: "", key: "" };
+      sessionStorage.removeItem("marqit_byok_provider");
+      sessionStorage.removeItem("marqit_byok_key");
+      document.getElementById("byok-key-input").value = "";
+      byokModal?.classList.add("hidden");
+      updateByokUi();
+      renderScoreboard();
+      renderSkills();
+      showToast("Cleared BYOK key — returned to Keyless mode.");
+    });
+
+    // Live BYOK AI Citation Probe Button
+    document.getElementById("run-live-probe-btn")?.addEventListener("click", async () => {
+      if (!state.byok.key || !state.byok.provider) {
+        openByokModal();
+        showToast("Connect a BYOK AI key first to run live citation probes at $0 fee.");
+        return;
+      }
+      const btn = document.getElementById("run-live-probe-btn");
+      btn.disabled = true;
+      btn.textContent = "Probing 5 prompts...";
+      try {
+        const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/aeo/probe`, {
+          method: "POST",
+          headers: byokHeaders(),
+        });
+        const data = await res.json();
+        if (!res.ok) { showToast(data.error || "Probe failed"); return; }
+        showToast(`Live AI Probe complete: cited in ${data.cited_count}/${data.total_prompts} buyer prompts (${data.citation_pct}%).`);
+        await loadOverview(state.workspaceId);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Run Live Citation Probe ($0 Fee)";
+      }
+    });
+
+    // Dashboard BYOC Creator Add Form
+    document.getElementById("dash-byoc-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const handle = document.getElementById("dash-byoc-handle").value.trim();
+      const channel = document.getElementById("dash-byoc-channel").value;
+      const rate = Number(document.getElementById("dash-byoc-rate").value || 0);
+      if (!handle) return;
+      const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/ugc/analyze-creator`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ handle_or_url: handle, channel, rate_usd: rate || undefined }),
+      });
+      const data = await res.json();
+      if (!res.ok) { showToast(data.error || "Failed to add creator"); return; }
+      document.getElementById("dash-byoc-handle").value = "";
+      document.getElementById("dash-byoc-rate").value = "";
+      showToast(`Scored & added ${data.display_name} (${data.icp_fit_score}% fit · $${(data.base_price_cents / 100).toFixed(0)}).`);
+      await loadOverview(state.workspaceId);
+    });
+
+    // Goal-Based Playbooks
+    document.querySelectorAll("[data-run-playbook]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const pb = btn.dataset.runPlaybook;
+        btn.disabled = true;
+        const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/missions/${pb}`, { method: "POST" });
+        const data = await res.json();
+        btn.disabled = false;
+        if (!res.ok) { showToast(data.error || "Playbook blocked"); return; }
+        showToast(`Playbook staged ${data.cards.length} ready-to-review cards.`, "View Queue", () => switchTab("queue"));
+        await loadOverview(state.workspaceId);
+      });
     });
 
     // Kill Switch, Batch Approve, Flagship Mission
@@ -1415,20 +1998,11 @@
       await loadOverview(state.workspaceId);
     });
 
-    // Voice Linter presets + run
+    // Voice Linter + 1-Click De-Slop
     const LINT_PRESETS = {
-      slop: {
-        channel: "seo",
-        text: "In today's fast-paced digital landscape, let's delve into how to supercharge your game-changing workflow. It's not just software. No stress, no friction, no limits.",
-      },
-      clean: {
-        channel: "seo",
-        text: "Drop your domain URL to audit 14 AI search crawlers, generate a valid /llms.txt manifest, and review concrete HTML patches in one keyboard-first queue.",
-      },
-      long_email: {
-        channel: "cold_email",
-        text: "Hi there, I noticed your engineering site currently blocks OAI-SearchBot in robots.txt and does not expose a structured llms.txt file for coding agents. We built a compact Rust tool that crawls public docs, generates exact schema diffs, checks creator consistency, runs lifecycle flows, and produces itemized micro-USD receipts with zero markup so growth engineers can ship faster without juggling five overlapping SaaS subscriptions across marketing, SEO, analytics, and creator payouts every quarter. Would you like me to send over the 3-line patch?",
-      },
+      slop: { channel: "seo", text: "In today's fast-paced digital landscape, let's delve into how to supercharge your game-changing workflow. It's not just software. No stress, no friction, no limits." },
+      clean: { channel: "seo", text: "Drop your domain URL to audit 14 AI search crawlers, generate a valid /llms.txt manifest, and review concrete HTML patches in one keyboard-first queue." },
+      long_email: { channel: "cold_email", text: "Hi there, I noticed your engineering site currently blocks OAI-SearchBot in robots.txt and does not expose a structured llms.txt file for coding agents. We built a compact tool that crawls public docs, generates exact schema diffs, checks creator consistency, runs lifecycle flows, and produces itemized micro-USD receipts with zero markup so growth engineers can ship faster without juggling five overlapping SaaS subscriptions across marketing, SEO, analytics, and creator payouts every quarter. Would you like me to send over the 3-line patch?" },
     };
     async function runVoiceLint() {
       const text = document.getElementById("voice-sandbox-input").value;
@@ -1445,21 +2019,27 @@
           <span class="badge badge-neutral">Voice: ${data.voice_score}/100</span>
           <span class="badge badge-neutral">Anti-Slop: ${data.anti_slop_score}/100</span>
         </div>
-        <div class="split-2" style="gap:10px;margin-bottom:10px;">
-          <div>
-            <div class="mono" style="font-size:10.5px;color:var(--ink-muted);margin-bottom:4px;">BRAND VOICE</div>
-            <div class="meter-track" style="height:6px;"><div class="meter-fill ${data.voice_score >= 85 ? "emerald" : "coral"}" style="width:${data.voice_score}%;"></div></div>
-          </div>
-          <div>
-            <div class="mono" style="font-size:10.5px;color:var(--ink-muted);margin-bottom:4px;">ANTI-SLOP</div>
-            <div class="meter-track" style="height:6px;"><div class="meter-fill ${data.anti_slop_score >= 85 ? "emerald" : "alert"}" style="width:${data.anti_slop_score}%;"></div></div>
-          </div>
-        </div>
+        ${(data.matches || []).length ? `<div style="padding:10px 12px;border-radius:10px;background:var(--bg-canvas);border:1px solid var(--line);font-size:13px;margin-bottom:10px;">${highlightSlop(text, data.matches)}</div>` : ""}
         <ul style="margin:0;padding-left:18px;font-size:12.5px;color:var(--status-err);">
-          ${(data.issues || []).concat(data.hard_vetoes || []).map(i => `<li>${esc(i)}</li>`).join("") || "<li style='color:var(--status-ok);'>Clean copy — zero AI tells or banned terms detected!</li>"}
+          ${(data.issues || []).concat(data.hard_vetoes || []).map(i => `<li>${esc(i)}</li>`).join("") || "<li style='color:var(--status-ok);'>Clean copy — zero AI clichés or banned terms detected!</li>"}
         </ul>`;
     }
     document.getElementById("voice-sandbox-btn")?.addEventListener("click", runVoiceLint);
+    document.getElementById("voice-deslop-btn")?.addEventListener("click", async () => {
+      const box = document.getElementById("voice-sandbox-input");
+      const channel = document.getElementById("voice-sandbox-channel").value;
+      const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/deslop`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: box.value, channel }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        box.value = data.cleaned_text;
+        await runVoiceLint();
+        showToast(`De-Slopped draft — Anti-Slop score is now ${data.gate.anti_slop_score}/100.`);
+      }
+    });
     document.querySelectorAll("[data-lint-preset]").forEach(btn => {
       btn.addEventListener("click", () => {
         const p = LINT_PRESETS[btn.dataset.lintPreset];
@@ -1483,6 +2063,7 @@
       if (res.ok) {
         document.getElementById("dnc-email-input").value = "";
         showToast(`Suppressed ${email} in fail-closed DNC registry.`);
+        await loadOverview(state.workspaceId);
       }
     });
 
@@ -1497,6 +2078,81 @@
     }
     document.getElementById("dash-test-mcp")?.addEventListener("click", () => callDashMcp("tools/list"));
     document.getElementById("dash-test-mcp-init")?.addEventListener("click", () => callDashMcp("initialize"));
+    document.getElementById("dash-copy-mcp-cfg")?.addEventListener("click", () => {
+      const cfg = JSON.stringify({
+        mcpServers: {
+          marqit: {
+            url: `${window.location.origin}/mcp`,
+            transport: "http",
+            workspace_id: state.workspaceId,
+          },
+        },
+      }, null, 2);
+      navigator.clipboard?.writeText(cfg);
+      showToast("Copied MCP client config (with active workspace_id).");
+    });
+
+    // Cmd+K Command Palette
+    const cmdModal = document.getElementById("cmd-modal");
+    const cmdInput = document.getElementById("cmd-input");
+    const cmdResults = document.getElementById("cmd-results");
+
+    function renderCmdResults(query) {
+      const q = String(query || "").toLowerCase().trim();
+      const actions = [
+        { label: "Go to Autopilot Queue", meta: "Tab 1", run: () => switchTab("queue") },
+        { label: "Go to Scoreboard & Live AI Citation Probes", meta: "Tab 2", run: () => switchTab("scoreboard") },
+        { label: "Go to Editable Brand DNA Vault", meta: "Tab 3", run: () => switchTab("brand") },
+        { label: "Go to Playbooks & 48 Skills", meta: "Tab 4", run: () => switchTab("skills") },
+        { label: "Go to BYOC Creator Ops & Escrow", meta: "Tab 5", run: () => switchTab("creators") },
+        { label: "Go to Lifecycle, Policy & MCP", meta: "Tab 6", run: () => switchTab("lifecycle") },
+        { label: "Connect BYOK AI Key (OpenAI / Perplexity / Claude / Gemini)", meta: "0% Markup", run: () => openByokModal() },
+        { label: "Download AEO Fix Kit (.md)", meta: "Export", run: () => document.getElementById("dash-export-kit-btn")?.click() },
+        { label: "Toggle Global Kill Switch", meta: "Shift+Esc", run: () => toggleKillSwitch() },
+        ...state.skills.map(s => ({
+          label: `Run Skill: ${s.name}`,
+          meta: s.slug,
+          run: async () => {
+            const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/skills/${s.slug}/run`, { method: "POST", headers: byokHeaders() });
+            if (res.ok) {
+              showToast(`Staged "${s.name}" into Autopilot Queue.`);
+              switchTab("queue");
+              await loadOverview(state.workspaceId);
+            }
+          },
+        })),
+      ];
+      const filtered = actions.filter(a => !q || a.label.toLowerCase().includes(q) || a.meta.toLowerCase().includes(q)).slice(0, 12);
+      cmdResults.innerHTML = filtered.map((a, i) => `
+        <button type="button" class="cmd-item ${i === 0 ? "active" : ""}" data-cmd-idx="${i}">
+          <span>${esc(a.label)}</span>
+          <span class="mono" style="font-size:11px;color:var(--ink-muted);">${esc(a.meta)}</span>
+        </button>`).join("") || `<div style="padding:14px;color:var(--ink-muted);font-size:13px;">No matching commands.</div>`;
+      cmdResults.querySelectorAll("[data-cmd-idx]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const item = filtered[Number(btn.dataset.cmdIdx)];
+          cmdModal?.classList.add("hidden");
+          item?.run();
+        });
+      });
+    }
+
+    function openCmdPalette() {
+      cmdModal?.classList.remove("hidden");
+      cmdInput.value = "";
+      renderCmdResults("");
+      setTimeout(() => cmdInput?.focus(), 40);
+    }
+    document.getElementById("cmd-palette-btn")?.addEventListener("click", openCmdPalette);
+    document.getElementById("cmd-close")?.addEventListener("click", () => cmdModal?.classList.add("hidden"));
+    cmdModal?.addEventListener("click", e => { if (e.target === cmdModal) cmdModal.classList.add("hidden"); });
+    cmdInput?.addEventListener("input", () => renderCmdResults(cmdInput.value));
+    cmdInput?.addEventListener("keydown", e => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        cmdResults.querySelector(".cmd-item")?.click();
+      }
+    });
 
     // Hotkey modal
     const hkModal = document.getElementById("hotkey-modal");
@@ -1504,9 +2160,19 @@
     document.getElementById("hotkey-modal-close")?.addEventListener("click", () => hkModal?.classList.add("hidden"));
     hkModal?.addEventListener("click", e => { if (e.target === hkModal) hkModal.classList.add("hidden"); });
 
-    // Linear-speed keyboard triage shortcuts (strictly scoped to Queue tab except Shift+Esc & ?)
+    // Global Keyboard Shortcuts (Cmd+K, Shift+Esc, ?, Linear Queue triage)
     document.addEventListener("keydown", e => {
-      if (e.key === "Escape" && !e.shiftKey) { hkModal?.classList.add("hidden"); return; }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        openCmdPalette();
+        return;
+      }
+      if (e.key === "Escape" && !e.shiftKey) {
+        hkModal?.classList.add("hidden");
+        cmdModal?.classList.add("hidden");
+        byokModal?.classList.add("hidden");
+        return;
+      }
       if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
       if (e.key === "Escape" && e.shiftKey) { e.preventDefault(); toggleKillSwitch(true); return; }
       if (e.key === "?") { e.preventDefault(); hkModal?.classList.toggle("hidden"); return; }

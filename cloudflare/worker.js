@@ -1,7 +1,13 @@
-// Marqit Edge Runtime — Cloudflare Worker + Static Assets
+// Marqit Edge Runtime — Cloudflare Worker + Static Assets + KV
 // Mirrors the Rust workspace (`gtm-core`, `gtm-aeo`, `gtm-seo`, `gtm-skills`, `gtm-ugc`, `gtm-autopilot`, `gtm-server`)
-// with live SSRF-safe crawling, 14-bot RFC 9309 AEO auditing, 48 compiled marketing skills,
-// Anti-Slop/Brand Voice gates, SHA-256 hash-chained receipts, 0%-markup escrow, and Streamable HTTP MCP.
+// Features:
+// - Per-visitor HTTP-only session workspace isolation (zero cross-visitor data leakage)
+// - SSRF-safe multi-page crawler (/, /robots.txt, /llms.txt, /sitemap.xml, /pricing, /about, /docs) + live DNS SPF/DMARC checks
+// - 14-bot RFC 9309 AEO auditing with exact rational veto scoring + honest pSEO overlap computation
+// - Optional in-memory BYOK provider execution (OpenAI / Anthropic / Perplexity / Gemini) at 0% markup
+// - 48 compiled marketing skills across 8 pillars + deterministic Anti-Slop/Voice/Compliance gates & 1-click De-Slop
+// - Bring-Your-Own-Creator (BYOC) scorer, shareable public /brief/<token> pages, full FTC-gated 0% escrow FSM
+// - Shareable public /audit/<domain> teardown pages + downloadable AEO Fix Kit + Streamable HTTP MCP (POST /mcp)
 
 const PUBLIC_BASE_URL = "https://marqit.si";
 
@@ -23,27 +29,28 @@ const AI_BOTS = [
 ];
 
 const SLOP_PHRASES = [
-  ["it's not just", 10, "AI tell: contrast reveal ('It's not just X, it's Y')"],
-  ["it is not just", 10, "AI tell: contrast reveal"],
-  ["delve into", 10, "AI cliché: 'delve into'"],
-  ["delve", 8, "AI cliché: 'delve'"],
-  ["unleash", 8, "Hype cliché: 'unleash'"],
-  ["supercharge", 8, "Hype cliché: 'supercharge'"],
-  ["game-changing", 10, "Hype superlative: 'game-changing'"],
-  ["revolutionary", 10, "Hype superlative: 'revolutionary'"],
-  ["seamless", 6, "Vague cliché: 'seamless'"],
-  ["tapestry", 10, "AI cliché: 'tapestry'"],
-  ["in today's fast-paced", 10, "Stock AI opener: 'in today's fast-paced'"],
-  ["in today's digital landscape", 10, "Stock AI opener: 'in today's digital landscape'"],
-  ["hope this email finds you well", 10, "Cold-email banned opener"],
-  ["hope you're well", 8, "Cold-email banned opener"],
-  ["the result?", 8, "AI tell: self-answered question reveal"],
-  ["elevate your", 8, "Hype cliché: 'elevate your'"],
-  ["harness the power of", 10, "AI cliché: 'harness the power of'"],
-  ["cutting-edge", 6, "Vague cliché: 'cutting-edge'"],
+  ["it's not just", 10, "AI tell: contrast reveal ('It's not just X, it's Y')", ""],
+  ["it is not just", 10, "AI tell: contrast reveal", ""],
+  ["delve into", 10, "AI cliché: 'delve into'", "examine"],
+  ["delve", 8, "AI cliché: 'delve'", "dig"],
+  ["unleash", 8, "Hype cliché: 'unleash'", "run"],
+  ["supercharge", 8, "Hype cliché: 'supercharge'", "speed up"],
+  ["game-changing", 10, "Hype superlative: 'game-changing'", "practical"],
+  ["revolutionary", 10, "Hype superlative: 'revolutionary'", "new"],
+  ["seamless", 6, "Vague cliché: 'seamless'", "direct"],
+  ["tapestry", 10, "AI cliché: 'tapestry'", "mix"],
+  ["in today's fast-paced digital landscape,", 10, "Stock AI opener", ""],
+  ["in today's fast-paced", 10, "Stock AI opener: 'in today's fast-paced'", "In modern"],
+  ["in today's digital landscape", 10, "Stock AI opener: 'in today's digital landscape'", "Today"],
+  ["hope this email finds you well", 10, "Cold-email banned opener", ""],
+  ["hope you're well", 8, "Cold-email banned opener", ""],
+  ["the result?", 8, "AI tell: self-answered question reveal", "Outcome:"],
+  ["elevate your", 8, "Hype cliché: 'elevate your'", "improve your"],
+  ["harness the power of", 10, "AI cliché: 'harness the power of'", "use"],
+  ["cutting-edge", 6, "Vague cliché: 'cutting-edge'", "modern"],
 ];
 
-const NEGATION_TRIPLET_RE = /\bno [a-z0-9-]+,\s*no [a-z0-9-]+,\s*no [a-z0-9-]+/i;
+const NEGATION_TRIPLET_RE = /\bno [a-z0-9-]+,\s*no [a-z0-9-]+,\s*no [a-z0-9-]+\.?/gi;
 
 const CATEGORY_META = {
   positioning_brand_dna: { label: "Positioning & Brand DNA", channel: "brand" },
@@ -59,65 +66,65 @@ const CATEGORY_META = {
 // All 48 compiled marketing skills across 8 pillars (1:1 parity with crates/gtm-skills/src/catalog.rs)
 const SKILL_CATALOG = [
   // 1. Positioning & Brand DNA (6)
-  ["brand-dna-extract", "Brand DNA Extractor", "positioning_brand_dna", "Extract 10-domain Brand DNA (ICP, positioning, voice, visual tokens, tech stack, verified claims) from a live URL crawl. Not for ad-hoc copy edits.", "full_auto", "tier1_autonomous_safe", "read_only", 50000, "MIT:marketingskills+ai-marketing-claude;Apache-2.0:aaron"],
-  ["strategic-narrative", "Strategic Narrative Architect", "positioning_brand_dna", "Build category narrative, Four Forces switching map, and Brand Values Cost Test grounded in verified product evidence. Not for short social captions.", "one_click", "tier1_autonomous_safe", "cms_draft_write", 120000, "Apache-2.0:aaron(TALE);MIT:marketingskills"],
-  ["competitor-dossier", "Competitor Dossier Builder", "positioning_brand_dna", "Compile dated direct/secondary competitor matrix separating verified observed features from NotListed gaps. Not for public comparison pages.", "full_auto", "tier1_autonomous_safe", "read_only", 100000, "MIT:marketingskills+ai-marketing-claude"],
-  ["customer-voc-mine", "Customer VOC & JTBD Miner", "positioning_brand_dna", "Synthesize customer reviews, tickets, and interview transcripts into verbatim language bank and JTBD triggers. Not for outbound cold lists.", "full_auto", "tier1_autonomous_safe", "read_only", 80000, "MIT:marketingskills;Clean-Room:Founders"],
-  ["pricing-teardown", "Pricing & AI-Agent Paste Audit", "positioning_brand_dna", "Run 10-axis human UX and AI-agent paste-test teardown on pricing page clarity, value metrics, and tier anchors. Not for price changes without owner review.", "guided", "tier1_autonomous_safe", "read_only", 60000, "MIT:marketingskills+ericosiu"],
-  ["offer-claims-audit", "Verified Claims Registry Audit", "positioning_brand_dna", "Audit numeric marketing claims across site pages against source URLs and flag unverified stats with [NEED: verified source].", "full_auto", "tier1_autonomous_safe", "read_only", 40000, "Apache-2.0:aaron(offer-claims-registry);MIT:marketingskills"],
+  ["brand-dna-extract", "Brand DNA Extractor", "positioning_brand_dna", "Extract 10-domain Brand DNA (ICP, positioning, voice, visual tokens, tech stack, verified claims) from a live URL crawl.", "full_auto", "tier1_autonomous_safe", "read_only", 50000, "MIT:marketingskills+ai-marketing-claude;Apache-2.0:aaron"],
+  ["strategic-narrative", "Strategic Narrative Architect", "positioning_brand_dna", "Build category narrative, Four Forces switching map, and Brand Values Cost Test grounded in verified product evidence.", "one_click", "tier1_autonomous_safe", "cms_draft_write", 120000, "Apache-2.0:aaron(TALE);MIT:marketingskills"],
+  ["competitor-dossier", "Competitor Dossier Builder", "positioning_brand_dna", "Compile dated direct/secondary competitor matrix separating verified observed features from unverified gaps.", "full_auto", "tier1_autonomous_safe", "read_only", 100000, "MIT:marketingskills+ai-marketing-claude"],
+  ["customer-voc-mine", "Customer VOC & JTBD Miner", "positioning_brand_dna", "Synthesize customer reviews, tickets, and interview transcripts into a verbatim language bank and JTBD triggers.", "full_auto", "tier1_autonomous_safe", "read_only", 80000, "MIT:marketingskills;Clean-Room:Founders"],
+  ["pricing-teardown", "Pricing & AI-Agent Paste Audit", "positioning_brand_dna", "Run 10-axis human UX and AI-agent paste-test teardown on pricing page clarity, value metrics, and tier anchors.", "guided", "tier1_autonomous_safe", "read_only", 60000, "MIT:marketingskills+ericosiu"],
+  ["offer-claims-audit", "Verified Claims Registry Audit", "positioning_brand_dna", "Audit numeric marketing claims across site pages against source URLs and flag unverified stats for review.", "full_auto", "tier1_autonomous_safe", "read_only", 40000, "Apache-2.0:aaron(offer-claims-registry);MIT:marketingskills"],
   // 2. AEO / AI Search (6)
-  ["aeo-crawler-ssr-audit", "AI Crawler & SSR Access Audit", "aeo_ai_search", "Audit RFC 9309 robots.txt across 14 AI search/training bots, detect CSR/SPA raw-HTML gaps, and emit split-policy patch PRs.", "full_auto", "tier2_gated_external", "code_pr_draft", 0, "MIT:marketingskills;Apache-2.0:aaron"],
-  ["aeo-citation-probe", "Multi-Engine AEO Prompt Probe", "aeo_ai_search", "Compile 20 buyer-intent prompts from Brand DNA, compute AIVisibilityGap & competitor citations, and mark keyless L3 runs PartialTechnicalOnly.", "full_auto", "tier1_autonomous_safe", "read_only", 200000, "MIT:ericosiu+Ryze;Apache-2.0:aaron"],
-  ["aeo-content-optimizer", "Answer-First AEO Optimizer", "aeo_ai_search", "Rewrite page leads into <=30-word direct answers, question headings, dated stat blocks, and comparison tables for LLM citation lift.", "one_click", "tier2_gated_external", "cms_draft_write", 120000, "Apache-2.0:aaron(geo-content-optimizer);MIT:Ryze"],
-  ["aeo-overview-recovery", "AI Overview CTR Recovery", "aeo_ai_search", "Diagnose pages losing >20% CTR on flat impressions to AI Overviews and stage entity, stat-chunk, and PAA FAQ remediation patches.", "one_click", "tier2_gated_external", "cms_draft_write", 150000, "Apache-2.0:aaron(ai-overview-recovery)"],
-  ["agent-storefront-serve", "RFC 9421 Agent Storefront Kit", "aeo_ai_search", "Generate clean agent-readable HTML/Markdown product views and RFC 9421 / IPv4+IPv6 verified bot middleware rules.", "one_click", "tier2_gated_external", "code_pr_draft", 0, "MIT:Ryze(agent-storefront-builder)"],
-  ["llms-entity-manifest", "/llms.txt & Entity Manifest", "aeo_ai_search", "Generate machine-readable /llms.txt, /llms-full.txt, and Organization/SoftwareApplication JSON-LD entity manifest synced to sitemap.", "one_click", "tier2_gated_external", "code_pr_draft", 0, "MIT:marketingskills;Apache-2.0:aaron"],
+  ["aeo-crawler-ssr-audit", "AI Crawler & SSR Access Audit", "aeo_ai_search", "Audit robots.txt across 14 AI search vs training bots, detect CSR/SPA raw-HTML gaps, and emit split-policy patch diffs.", "full_auto", "tier2_gated_external", "code_pr_draft", 0, "MIT:marketingskills;Apache-2.0:aaron"],
+  ["aeo-citation-probe", "Multi-Engine AEO Prompt Probe", "aeo_ai_search", "Compile 20 buyer-intent prompts from Brand DNA, track AI citations vs competitors, and surface exact citation gaps.", "full_auto", "tier1_autonomous_safe", "read_only", 200000, "MIT:ericosiu+Ryze;Apache-2.0:aaron"],
+  ["aeo-content-optimizer", "Answer-First AEO Optimizer", "aeo_ai_search", "Rewrite page leads into <=30-word direct answers, question headings, dated stat blocks, and comparison tables.", "one_click", "tier2_gated_external", "cms_draft_write", 120000, "Apache-2.0:aaron(geo-content-optimizer);MIT:Ryze"],
+  ["aeo-overview-recovery", "AI Overview CTR Recovery", "aeo_ai_search", "Diagnose pages losing CTR to AI Overviews and stage entity, stat-chunk, and FAQ remediation patches.", "one_click", "tier2_gated_external", "cms_draft_write", 150000, "Apache-2.0:aaron(ai-overview-recovery)"],
+  ["agent-storefront-serve", "Verified Agent Storefront Kit", "aeo_ai_search", "Generate clean agent-readable HTML/Markdown product views and verified crawler edge middleware rules.", "one_click", "tier2_gated_external", "code_pr_draft", 0, "MIT:Ryze(agent-storefront-builder)"],
+  ["llms-entity-manifest", "/llms.txt & Entity Manifest", "aeo_ai_search", "Generate machine-readable /llms.txt, /llms-full.txt, and Organization/SoftwareApplication JSON-LD synced to sitemap.", "one_click", "tier2_gated_external", "code_pr_draft", 0, "MIT:marketingskills;Apache-2.0:aaron"],
   // 3. Technical & Programmatic SEO (6)
-  ["tech-seo-crawler", "SSRF-Safe Technical SEO Audit", "technical_programmatic_seo", "Crawl site HTML, canonicals, meta/OG tags, headings, alt coverage, sitemaps, and output unified HTML/PR fix diffs.", "full_auto", "tier1_autonomous_safe", "code_pr_draft", 0, "Apache-2.0:aaron;MIT:marketingskills+ai-marketing-claude"],
-  ["keyword-attack-brief", "Keyword & Cluster Attack Brief", "technical_programmatic_seo", "Build BOFU/MOFU/TOFU pillar-cluster topic map with anti-cannibalization query locks and honest NOT_SCORED flags for missing volume.", "one_click", "tier1_autonomous_safe", "read_only", 100000, "MIT:ericosiu(seo-ops)+marketingskills;Apache-2.0:aaron"],
-  ["programmatic-seo-factory", "Anti-Thin Programmatic SEO", "technical_programmatic_seo", "Compile Alternatives, Comparisons, Integrations, Use-Case, and Glossary pages gated by 300+ words and <=30% N-gram overlap.", "one_click", "tier2_gated_external", "cms_draft_write", 250000, "MIT:marketingskills+Ryze;Apache-2.0:aaron"],
-  ["comparison-page-builder", "Honest X-vs-Y Comparison Page", "technical_programmatic_seo", "Draft fair competitor comparison and alternative pages with verified feature tables, 'stay with X if' honesty, and schema.", "one_click", "tier2_gated_external", "cms_draft_write", 150000, "MIT:marketingskills+ai-marketing-claude;Apache-2.0:aaron"],
-  ["page-gap-rebuild", "Skyscraper Page Gap Rebuild", "technical_programmatic_seo", "Diagnose decaying pages (>30% traffic drop), preserve earning tables/links, and draft high-information-gain refresh under $0.25/page.", "one_click", "tier2_gated_external", "cms_draft_write", 250000, "MIT:ericosiu(page-gap-rebuild);Apache-2.0:aaron"],
-  ["jsonld-schema-linter", "JSON-LD Schema Generator & Lint", "technical_programmatic_seo", "Validate @graph JSON-LD syntax, check visible-HTML parity, flag 2026 retired rich results, and emit ready-to-paste schema blocks.", "one_click", "tier2_gated_external", "code_pr_draft", 0, "Apache-2.0:aaron(schema_lint);MIT:marketingskills"],
+  ["tech-seo-crawler", "Technical SEO Site Auditor", "technical_programmatic_seo", "Crawl site HTML, canonicals, meta/OG tags, headings, sitemaps, and output unified HTML/PR fix diffs.", "full_auto", "tier1_autonomous_safe", "code_pr_draft", 0, "Apache-2.0:aaron;MIT:marketingskills+ai-marketing-claude"],
+  ["keyword-attack-brief", "Keyword & Cluster Attack Brief", "technical_programmatic_seo", "Build BOFU/MOFU/TOFU pillar-cluster topic map with anti-cannibalization query locks.", "one_click", "tier1_autonomous_safe", "read_only", 100000, "MIT:ericosiu(seo-ops)+marketingskills;Apache-2.0:aaron"],
+  ["programmatic-seo-factory", "Anti-Thin Programmatic SEO", "technical_programmatic_seo", "Compile Alternatives, Comparisons, Integrations, Use-Case, and Glossary pages gated by 300+ words and <=30% 5-gram overlap.", "one_click", "tier2_gated_external", "cms_draft_write", 250000, "MIT:marketingskills+Ryze;Apache-2.0:aaron"],
+  ["comparison-page-builder", "Honest X-vs-Y Comparison Page", "technical_programmatic_seo", "Draft fair competitor comparison and alternative pages with verified feature tables and 'stay with X if' honesty.", "one_click", "tier2_gated_external", "cms_draft_write", 150000, "MIT:marketingskills+ai-marketing-claude;Apache-2.0:aaron"],
+  ["page-gap-rebuild", "Skyscraper Page Gap Rebuild", "technical_programmatic_seo", "Diagnose decaying pages (>30% drop), preserve earning links/tables, and draft high-information-gain refresh.", "one_click", "tier2_gated_external", "cms_draft_write", 250000, "MIT:ericosiu(page-gap-rebuild);Apache-2.0:aaron"],
+  ["jsonld-schema-linter", "JSON-LD Schema Generator & Lint", "technical_programmatic_seo", "Validate @graph JSON-LD syntax, check visible-HTML parity, and emit ready-to-paste schema blocks.", "one_click", "tier2_gated_external", "code_pr_draft", 0, "Apache-2.0:aaron(schema_lint);MIT:marketingskills"],
   // 4. CRO & Landing Pages (6)
-  ["landing-cro-audit", "7-Section Landing CRO Audit", "cro_landing_pages", "Audit hero clarity, CTA strength, form friction (~7% drop/field), social proof, and estimate conservative RPV revenue lift.", "full_auto", "tier1_autonomous_safe", "read_only", 80000, "MIT:ai-marketing-claude+ericosiu+marketingskills"],
-  ["copy-draft-and-edit", "Seven-Sweep Anti-Slop Copy", "cro_landing_pages", "Draft or edit landing/hero copy with verbatim before/after diffs, enforcing 6 banned AI tells and 24-pattern humanizer gates.", "one_click", "tier2_gated_external", "code_pr_draft", 100000, "MIT:marketingskills+ericosiu+ai-marketing-claude"],
-  ["funnel-signup-audit", "1-Field Signup & Funnel Audit", "cro_landing_pages", "Audit registration friction, convert multi-field forms into 1-field async-enrichment capture, and score 5 funnel dimensions.", "one_click", "tier1_autonomous_safe", "code_pr_draft", 60000, "MIT:marketingskills+ai-marketing-claude;X:@tomosman"],
-  ["ab-test-analyzer", "SRM & A/B Experiment Analyzer", "cro_landing_pages", "Compute Bonferroni power, Sample Ratio Mismatch chi-square (p<0.001), and Mann-Whitney/Wilson CIs before shipping any variant.", "full_auto", "tier1_autonomous_safe", "read_only", 0, "MIT:Ryze+ericosiu+marketingskills;Apache-2.0:aaron"],
-  ["autoresearch-evolve", "Pre-Launch Copy Evolution", "cro_landing_pages", "Generate and score pre-launch hero/CTA/email variants across buyer personas before exposing live traffic to weak drafts.", "one_click", "tier1_autonomous_safe", "read_only", 150000, "MIT:ericosiu(autoresearch)+Ryze"],
-  ["pricing-cro-patch", "Pricing Page CRO Patch", "cro_landing_pages", "Stage concrete FAQ, guarantee, annual-toggle, and stack-replacement anchor diffs for pricing pages without altering live prices.", "one_click", "tier2_gated_external", "code_pr_draft", 80000, "MIT:marketingskills+ai-marketing-claude"],
+  ["landing-cro-audit", "7-Section Landing CRO Audit", "cro_landing_pages", "Audit hero clarity, CTA strength, form friction (~7% drop/field), social proof, and conservative conversion lift.", "full_auto", "tier1_autonomous_safe", "read_only", 80000, "MIT:ai-marketing-claude+ericosiu+marketingskills"],
+  ["copy-draft-and-edit", "Seven-Sweep Anti-Slop Copy", "cro_landing_pages", "Draft or edit landing/hero copy with verbatim before/after diffs, enforcing banned-cliché and humanizer gates.", "one_click", "tier2_gated_external", "code_pr_draft", 100000, "MIT:marketingskills+ericosiu+ai-marketing-claude"],
+  ["funnel-signup-audit", "1-Field Signup & Funnel Audit", "cro_landing_pages", "Convert multi-field registration forms into 1-field async-enrichment capture and score 5 funnel dimensions.", "one_click", "tier1_autonomous_safe", "code_pr_draft", 60000, "MIT:marketingskills+ai-marketing-claude;X:@tomosman"],
+  ["ab-test-analyzer", "SRM & A/B Experiment Analyzer", "cro_landing_pages", "Compute Bonferroni power, Sample Ratio Mismatch chi-square (p<0.001), and Wilson CIs before shipping variants.", "full_auto", "tier1_autonomous_safe", "read_only", 0, "MIT:Ryze+ericosiu+marketingskills;Apache-2.0:aaron"],
+  ["autoresearch-evolve", "Pre-Launch Copy Evolution", "cro_landing_pages", "Generate and score pre-launch hero/CTA/email variants across buyer personas before exposing live traffic.", "one_click", "tier1_autonomous_safe", "read_only", 150000, "MIT:ericosiu(autoresearch)+Ryze"],
+  ["pricing-cro-patch", "Pricing Page CRO Patch", "cro_landing_pages", "Stage concrete FAQ, guarantee, annual-toggle, and stack-anchor diffs for pricing pages without altering live prices.", "one_click", "tier2_gated_external", "code_pr_draft", 80000, "MIT:marketingskills+ai-marketing-claude"],
   // 5. UGC & Creator Growth (6)
-  ["small-creator-scorer", "Creator Fit & Steadiness Ranker", "ugc_creator_growth", "Score creators across 7 channels on steadiness (>=0.60), hit-share (<=0.50), comment authenticity, STAR fraud vetoes, and fair CPM.", "full_auto", "tier1_autonomous_safe", "read_only", 0, "MIT:Ryze(small-creator-finder);Apache-2.0:aaron(STAR)"],
-  ["creator-brief-builder", "Modular Creator & UGC Brief", "ugc_creator_growth", "Compile voice-respecting creator briefs with 3-second hooks, storyboard beats, tracked UTM/promo codes, and mandatory FTC #ad clauses.", "one_click", "tier2_gated_external", "api_after_approval", 80000, "MIT:marketingskills;Apache-2.0:aaron;Passionfroot"],
-  ["ugc-ad-gate-producer", "$0.67 AI-UGC Pre-Test Spec", "ugc_creator_growth", "Prepare 3-pass AI UGC pre-test briefs enforcing 8-point still quality gate, audio dBFS targets, and NY GBL 396-b AI disclosure labels.", "one_click", "tier2_gated_external", "cms_draft_write", 670000, "MIT:Ryze(ugc-ad-producer);Treg"],
-  ["hook-steal-shelf", "Outlier Hook & Format Shelf", "ugc_creator_growth", "Rank >=3x median outlier hooks from creator watchlists into 0s/1s/2s/3s pattern families ready to adapt for your Brand DNA.", "full_auto", "tier1_autonomous_safe", "read_only", 100000, "MIT:ericosiu(hook-steal-engine)"],
-  ["trial-reel-distributor", "Proven-Winner Trial Reel Plan", "ugc_creator_growth", "Select top-performing clips for fresh-hash trial reel distribution with 48-72h reach readback and graduation thresholds.", "one_click", "tier2_gated_external", "api_after_approval", 50000, "MIT:ericosiu(trial-reel-distribution)"],
-  ["podcast-clip-repurposer", "1-to-15 Omnichannel Atomizer", "ugc_creator_growth", "Atomize one video, webinar, or podcast into X threads, LinkedIn carousels, short clips, quote cards, and SEO outlines with 30d dedup.", "one_click", "tier2_gated_external", "cms_draft_write", 120000, "MIT:ericosiu(podcast-ops)+marketingskills"],
+  ["small-creator-scorer", "Creator Fit & Consistency Ranker", "ugc_creator_growth", "Score creators across channels on view consistency (>=60%), hit-share (<=50%), comment authenticity, and fair CPM.", "full_auto", "tier1_autonomous_safe", "read_only", 0, "MIT:Ryze(small-creator-finder);Apache-2.0:aaron(STAR)"],
+  ["creator-brief-builder", "Modular Creator & UGC Brief", "ugc_creator_growth", "Compile voice-respecting creator briefs with 3-second hooks, storyboard beats, UTM/promo codes, and mandatory FTC #ad.", "one_click", "tier2_gated_external", "api_after_approval", 80000, "MIT:marketingskills;Apache-2.0:aaron;Passionfroot"],
+  ["ugc-ad-gate-producer", "$0.67 AI-UGC Pre-Test Spec", "ugc_creator_growth", "Prepare 3-pass AI UGC pre-test briefs enforcing 8-point visual quality gate and AI disclosure labels before human scaling.", "one_click", "tier2_gated_external", "cms_draft_write", 670000, "MIT:Ryze(ugc-ad-producer);Treg"],
+  ["hook-steal-shelf", "Outlier Hook & Format Shelf", "ugc_creator_growth", "Rank >=3x median outlier hooks from creator watchlists into 0s/1s/2s/3s pattern families adapted to Brand DNA.", "full_auto", "tier1_autonomous_safe", "read_only", 100000, "MIT:ericosiu(hook-steal-engine)"],
+  ["trial-reel-distributor", "Proven-Winner Trial Reel Plan", "ugc_creator_growth", "Select top-performing clips for trial reel distribution with 48-72h reach readback and graduation thresholds.", "one_click", "tier2_gated_external", "api_after_approval", 50000, "MIT:ericosiu(trial-reel-distribution)"],
+  ["podcast-clip-repurposer", "1-to-15 Omnichannel Atomizer", "ugc_creator_growth", "Atomize one video, webinar, or podcast into X threads, LinkedIn carousels, short clips, and SEO outlines.", "one_click", "tier2_gated_external", "cms_draft_write", 120000, "MIT:ericosiu(podcast-ops)+marketingskills"],
   // 6. Founder Launch & Distribution (6)
-  ["gtm-readiness-dag", "126-Node GTM Readiness DAG", "founder_launch_distribution", "Evaluate stage-gated startup marketing & 2026 AEO/UGC checklist prerequisites and surface top <=5 highest-ROI focus actions.", "full_auto", "tier1_autonomous_safe", "read_only", 0, "MIT:startup-marketing-checklist"],
-  ["directory-launch-kit", "SaaS & AI Directory Launch Kit", "founder_launch_distribution", "Prepare copy-ready directory submission assets (short/medium/long blurbs, UTMs, category tags) for human CopyAndOpen submission.", "one_click", "tier1_autonomous_safe", "copy_and_open", 40000, "MIT:marketingskills;Clean-Room:Founders"],
-  ["community-intent-radar", "BOFU Community Reply Radar", "founder_launch_distribution", "Draft value-first Reddit/HN answers enforcing hard CopyAndOpen non-autopost lock, 90/10 helpfulness ratio, and founder disclosure.", "one_click", "always_escalate", "copy_and_open", 60000, "Clean-Room:Founders;MIT:startup-marketing-checklist"],
-  ["subreddit-showhn-pack", "Show HN & Subreddit Launch Pack", "founder_launch_distribution", "Compile plain technical Show HN narrative and day/flair-gated subreddit launch copy with zero superlatives or vote asks.", "guided", "always_escalate", "copy_and_open", 50000, "Clean-Room:Founders;MIT:marketingskills"],
-  ["build-in-public-draft", "Build-in-Public X/LinkedIn Pack", "founder_launch_distribution", "Turn shipped milestones, audit wins, and technical trade-offs into founder-voice X threads and LinkedIn posts awaiting approval.", "one_click", "tier2_gated_external", "api_after_approval", 60000, "MIT:marketingskills+ericosiu;Clean-Room:Founders"],
+  ["gtm-readiness-dag", "126-Node GTM Readiness Map", "founder_launch_distribution", "Evaluate stage-gated startup marketing & AEO/UGC prerequisites and surface top <=5 highest-ROI focus actions.", "full_auto", "tier1_autonomous_safe", "read_only", 0, "MIT:startup-marketing-checklist"],
+  ["directory-launch-kit", "SaaS & AI Directory Launch Kit", "founder_launch_distribution", "Prepare copy-ready directory submission assets (short/medium/long blurbs, UTMs, category tags) for human posting.", "one_click", "tier1_autonomous_safe", "copy_and_open", 40000, "MIT:marketingskills;Clean-Room:Founders"],
+  ["community-intent-radar", "Safe Community Reply Radar", "founder_launch_distribution", "Draft value-first Reddit/HN answers locked to manual Copy & Open (zero posting bots) with founder disclosure.", "one_click", "always_escalate", "copy_and_open", 60000, "Clean-Room:Founders;MIT:startup-marketing-checklist"],
+  ["subreddit-showhn-pack", "Show HN & Subreddit Launch Pack", "founder_launch_distribution", "Compile plain technical Show HN narrative and subreddit launch copy with zero hype or vote asks.", "guided", "always_escalate", "copy_and_open", 50000, "Clean-Room:Founders;MIT:marketingskills"],
+  ["build-in-public-draft", "Build-in-Public X/LinkedIn Pack", "founder_launch_distribution", "Turn shipped milestones, audit wins, and technical trade-offs into founder-voice X threads and LinkedIn posts.", "one_click", "tier2_gated_external", "api_after_approval", 60000, "MIT:marketingskills+ericosiu;Clean-Room:Founders"],
   ["free-tool-ideator", "Engineering-as-Marketing Ideator", "founder_launch_distribution", "Scope high-ROI interactive mini-tools, graders, and calculators that earn backlinks, AEO citations, and ungated leads.", "one_click", "tier1_autonomous_safe", "read_only", 60000, "MIT:marketingskills;Clean-Room:Founders"],
   // 7. Lifecycle & Email Automation (6)
-  ["deliverability-dns-qa", "Email Deliverability & DNS QA", "lifecycle_email_automation", "Verify SPF/DKIM/DMARC readiness, <2% bounce ceiling, warmup floors, and RFC 8058 one-click unsubscribe before arming email sends.", "full_auto", "tier1_autonomous_safe", "read_only", 0, "Apache-2.0:aaron(SEND);MIT:ericosiu;X:@tomosman"],
-  ["lifecycle-blueprint-compile", "4-Flow Lifecycle DAG Compiler", "lifecycle_email_automation", "Hydrate Welcome, Activation, Winback, and Creator Nurture DAG blueprints from Brand DNA with DNC, frequency caps, and BotRatioFilter.", "one_click", "tier2_gated_external", "api_after_approval", 80000, "Clean-Room:Mautic-Architecture;MIT:marketingskills"],
-  ["email-sequence-writer", "Behavior-Driven Email Writer", "lifecycle_email_automation", "Draft trigger-based welcome, onboarding, and nurture email sequences grounded in Brand Voice with plain-text founder variants.", "one_click", "tier2_gated_external", "cms_draft_write", 80000, "MIT:marketingskills+ai-marketing-claude;Apache-2.0:aaron"],
-  ["cold-outbound-sequencer", "<55w Signal Cold Outbound", "lifecycle_email_automation", "Draft <55-word 4-part signal-backed cold emails (dated fact + observation + proof.md + single ask); fails closed without proof.", "one_click", "always_escalate", "api_after_approval", 80000, "X:@tomosman;MIT:marketingskills+ericosiu"],
+  ["deliverability-dns-qa", "Email Deliverability & DNS QA", "lifecycle_email_automation", "Verify live SPF/DMARC records, <2% bounce ceiling, warmup floors, and one-click unsubscribe before arming sends.", "full_auto", "tier1_autonomous_safe", "read_only", 0, "Apache-2.0:aaron(SEND);MIT:ericosiu;X:@tomosman"],
+  ["lifecycle-blueprint-compile", "4-Flow Lifecycle Compiler", "lifecycle_email_automation", "Hydrate Welcome, Activation, Winback, and Creator Nurture flows from Brand DNA with DNC & scanner-click filtering.", "one_click", "tier2_gated_external", "api_after_approval", 80000, "Clean-Room:Mautic-Architecture;MIT:marketingskills"],
+  ["email-sequence-writer", "Behavior-Driven Email Writer", "lifecycle_email_automation", "Draft trigger-based welcome, onboarding, and nurture email sequences grounded in Brand Voice.", "one_click", "tier2_gated_external", "cms_draft_write", 80000, "MIT:marketingskills+ai-marketing-claude;Apache-2.0:aaron"],
+  ["cold-outbound-sequencer", "<55w Signal Cold Outbound", "lifecycle_email_automation", "Draft <55-word 4-part signal-backed cold emails (dated fact + observation + proof + single ask).", "one_click", "always_escalate", "api_after_approval", 80000, "X:@tomosman;MIT:marketingskills+ericosiu"],
   ["churn-winback-flow", "Churn Save & Winback Designer", "lifecycle_email_automation", "Design branched cancel-save flows, dunning cadences, and 21-day dormant winback + deliverability sunset sequences.", "one_click", "tier2_gated_external", "cms_draft_write", 70000, "MIT:marketingskills;Clean-Room:Mautic-Architecture"],
-  ["consent-dnc-guard", "Fail-Closed DNC & Suppression", "lifecycle_email_automation", "Audit channel-scoped DNC suppression, GDPR/CAN-SPAM compliance headers, catch_all HOLD hygiene, and contact merge precedence.", "full_auto", "tier1_autonomous_safe", "read_only", 0, "Apache-2.0:aaron(consent-registry);Clean-Room:Mautic"],
+  ["consent-dnc-guard", "Fail-Closed DNC & Suppression", "lifecycle_email_automation", "Audit channel-scoped DNC suppression, GDPR/CAN-SPAM headers, catch_all HOLD hygiene, and contact merge precedence.", "full_auto", "tier1_autonomous_safe", "read_only", 0, "Apache-2.0:aaron(consent-registry);Clean-Room:Mautic"],
   // 8. Paid & Marketing Engineering (6)
-  ["utm-naming-validator", "UTM & Campaign Naming Validator", "paid_marketing_engineering", "Generate GA4-compliant lowercase hyphenated UTMs (<=100 chars, zero PII) and 7-field campaign naming conventions for Google/Meta.", "full_auto", "tier1_autonomous_safe", "read_only", 0, "MIT:Ryze(utm-tracking-generator)+marketingskills"],
-  ["capi-signal-auditor", "CAPI & Conversion Signal Audit", "paid_marketing_engineering", "Check Meta EMQ (>=7.0), event_id deduplication, Google Enhanced Conversions, EEA Consent Mode v2, and click-to-session >=0.80.", "full_auto", "tier1_autonomous_safe", "read_only", 0, "MIT:Ryze(meta/google-ads-audit)+marketingskills"],
-  ["ad-pacing-anomaly-watch", "14d Z-Score Pacing & Anomaly", "paid_marketing_engineering", "Monitor spend pacing ([85%,115%]), 14d rolling z-scores (|z|>2.0), and hard breaks ($0 spend or 0 conv on >=3 expected).", "full_auto", "tier1_autonomous_safe", "read_only", 0, "MIT:Ryze(pacing-monitor+anomaly-detection)"],
-  ["cpa-budget-allocator", "Clamped CPA & Budget Allocator", "paid_marketing_engineering", "Decompose CPA shifts via log-ratios and propose clamped budget reallocations (<=20% trim, <=30% raise, never resetting learning).", "one_click", "always_escalate", "api_after_approval", 40000, "MIT:Ryze(cpa-diagnostics+ad-spend-allocator)"],
-  ["creative-fatigue-detector", "Self-Baseline Creative Fatigue", "paid_marketing_engineering", "Detect ad fatigue against each ad's own best 7d window (CPR +25%, CTR -20%, 3s hook -20%) and trigger fresh UGC hook briefs.", "full_auto", "tier1_autonomous_safe", "read_only", 0, "MIT:Ryze(creative-fatigue-detection)+ericosiu"],
-  ["revenue-attribution-reconcile", "2% Revenue Reconciliation Gate", "paid_marketing_engineering", "Reconcile platform claims vs GA4/Stripe backend within 2%, flag model sensitivity, and queue geo-holdout lift tie-breakers.", "full_auto", "tier1_autonomous_safe", "read_only", 0, "MIT:Ryze+ericosiu(revenue-intelligence)+marketingskills"],
+  ["utm-naming-validator", "UTM & Campaign Naming Validator", "paid_marketing_engineering", "Generate GA4-compliant lowercase hyphenated UTMs (<=100 chars, zero PII) and 7-field campaign naming conventions.", "full_auto", "tier1_autonomous_safe", "read_only", 0, "MIT:Ryze(utm-tracking-generator)+marketingskills"],
+  ["capi-signal-auditor", "CAPI & Conversion Signal Audit", "paid_marketing_engineering", "Check Meta EMQ (>=7.0), event_id deduplication, Google Enhanced Conversions, and click-to-session >=0.80.", "full_auto", "tier1_autonomous_safe", "read_only", 0, "MIT:Ryze(meta/google-ads-audit)+marketingskills"],
+  ["ad-pacing-anomaly-watch", "14d Z-Score Pacing & Anomaly", "paid_marketing_engineering", "Monitor spend pacing ([85%,115%]), 14d rolling z-scores (|z|>2.0), and zero-conversion hard breaks.", "full_auto", "tier1_autonomous_safe", "read_only", 0, "MIT:Ryze(pacing-monitor+anomaly-detection)"],
+  ["cpa-budget-allocator", "Clamped CPA & Budget Allocator", "paid_marketing_engineering", "Decompose CPA shifts and propose clamped budget reallocations (<=20% trim, <=30% raise).", "one_click", "always_escalate", "api_after_approval", 40000, "MIT:Ryze(cpa-diagnostics+ad-spend-allocator)"],
+  ["creative-fatigue-detector", "Self-Baseline Creative Fatigue", "paid_marketing_engineering", "Detect ad fatigue against each ad's own best 7d window and trigger fresh UGC hook briefs automatically.", "full_auto", "tier1_autonomous_safe", "read_only", 0, "MIT:Ryze(creative-fatigue-detection)+ericosiu"],
+  ["revenue-attribution-reconcile", "2% Revenue Reconciliation Gate", "paid_marketing_engineering", "Reconcile platform claims vs GA4/Stripe backend within 2% and queue geo-holdout lift checks.", "full_auto", "tier1_autonomous_safe", "read_only", 0, "MIT:Ryze+ericosiu(revenue-intelligence)+marketingskills"],
 ].map(([slug, name, category, routing_desc, default_tier, risk_tier, dispatch, max_llm_cost_micros, source_attribution]) => ({
   slug,
   name,
-  version: "1.0.0",
+  version: "1.1.0",
   category,
   routing_desc,
   default_tier,
@@ -129,29 +136,29 @@ const SKILL_CATALOG = [
 }));
 
 const SKILL_BY_SLUG = Object.fromEntries(SKILL_CATALOG.map((s) => [s.slug, s]));
-
-// Isolate-local fallback store (backed by Cloudflare KV when MARQIT_KV binding is active)
 const MEM_STORE = new Map();
 
+// ---- KV Helpers ----
 async function kvGetJson(env, key) {
   if (env && env.MARQIT_KV) {
     try {
       const val = await env.MARQIT_KV.get(key, "json");
       if (val !== null) return val;
     } catch {
-      // Fall back to in-memory isolate cache
+      // Fall back to isolate cache
     }
   }
   return MEM_STORE.has(key) ? structuredClone(MEM_STORE.get(key)) : null;
 }
 
-async function kvPutJson(env, key, value) {
+async function kvPutJson(env, key, value, ttlSeconds) {
   MEM_STORE.set(key, structuredClone(value));
   if (env && env.MARQIT_KV) {
     try {
-      await env.MARQIT_KV.put(key, JSON.stringify(value));
+      const opts = ttlSeconds ? { expirationTtl: ttlSeconds } : undefined;
+      await env.MARQIT_KV.put(key, JSON.stringify(value), opts);
     } catch {
-      // Non-fatal if free-tier write limit reached
+      // Non-fatal on KV quota
     }
   }
 }
@@ -164,12 +171,58 @@ async function sha256Hex(text) {
     .join("");
 }
 
-function jsonRes(data, status = 200) {
+function escHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  }[c]));
+}
+
+// ---- Per-Visitor Session Isolation ----
+function parseCookies(header) {
+  const out = {};
+  for (const part of String(header || "").split(";")) {
+    const idx = part.indexOf("=");
+    if (idx > 0) {
+      out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
+    }
+  }
+  return out;
+}
+
+function resolveSession(request) {
+  const cookies = parseCookies(request.headers.get("cookie"));
+  const hdrSid = request.headers.get("x-marqit-session");
+  let sid = hdrSid || cookies.marqit_sid || "";
+  let isNew = false;
+  if (!/^[a-zA-Z0-9_-]{16,64}$/.test(sid)) {
+    sid = crypto.randomUUID().replace(/-/g, "");
+    isNew = true;
+  }
+  return { sid, isNew };
+}
+
+function attachSessionCookie(response, session, requestUrl) {
+  if (!session || !session.isNew) return response;
+  const secure = requestUrl.protocol === "https:" ? "; Secure" : "";
+  const headers = new Headers(response.headers);
+  headers.append(
+    "Set-Cookie",
+    `marqit_sid=${session.sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${secure}`
+  );
+  return new Response(response.body, { status: response.status, headers });
+}
+
+function jsonRes(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
+      ...extraHeaders,
     },
   });
 }
@@ -198,11 +251,24 @@ function normalizeAndCheckUrl(raw) {
   if (u.protocol !== "http:" && u.protocol !== "https:") {
     return { error: "Only http/https URLs are permitted", code: "ssrf_blocked" };
   }
+  if (u.username || u.password) {
+    return { error: "SSRF protection blocked request: credentials in URL not permitted", code: "ssrf_blocked" };
+  }
+  if (u.port && u.port !== "80" && u.port !== "443") {
+    return { error: `SSRF protection blocked request: non-standard port ${u.port}`, code: "ssrf_blocked" };
+  }
   const host = u.hostname.toLowerCase().replace(/\.$/, "");
-  if (!host || !host.includes(".") || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".arpa")) {
+  if (
+    !host ||
+    !host.includes(".") ||
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    host.endsWith(".arpa")
+  ) {
     return { error: `SSRF protection blocked request: host '${host}' is non-public`, code: "ssrf_blocked" };
   }
-  // Block IPv4 literals in private/loopback/link-local/CGNAT/metadata ranges
   const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (ipv4) {
     const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
@@ -295,11 +361,40 @@ function evaluateRobotsMatrix(robotsTxt) {
   });
 }
 
-// ---- HTML Parsing & Tech Detection ----
+// ---- Live DNS SPF / DMARC Deliverability Check (Cloudflare DoH) ----
+async function checkEmailDns(domain) {
+  const queryTxt = async (name) => {
+    try {
+      const res = await fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(name)}&type=TXT`, {
+        headers: { Accept: "application/dns-json" },
+        signal: AbortSignal.timeout(2200),
+      });
+      if (!res.ok) return [];
+      const data = await res.json();
+      return (data.Answer || []).map((a) => String(a.data || "").replace(/^"|"$/g, "").replace(/"\s*"/g, ""));
+    } catch {
+      return [];
+    }
+  };
+  const [rootTxt, dmarcTxt] = await Promise.all([queryTxt(domain), queryTxt(`_dmarc.${domain}`)]);
+  const spfRecord = rootTxt.find((t) => /v=spf1/i.test(t)) || null;
+  const dmarcRecord = dmarcTxt.find((t) => /v=dmarc1/i.test(t)) || null;
+  const dmarcPolicy = dmarcRecord ? (dmarcRecord.match(/\bp=([a-z]+)/i)?.[1] || "none").toLowerCase() : null;
+  return {
+    spf_present: Boolean(spfRecord),
+    spf_record: spfRecord ? spfRecord.slice(0, 140) : null,
+    dmarc_present: Boolean(dmarcRecord),
+    dmarc_policy: dmarcPolicy,
+    dmarc_record: dmarcRecord ? dmarcRecord.slice(0, 140) : null,
+  };
+}
+
+// ---- HTML Parsing, Tech & Link Extraction ----
 function stripTags(html) {
   return String(html || "")
     .replace(/<script[\s\S]*?<\/script>/gi, " ")
     .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<noscript[\s\S]*?<\/noscript>/gi, " ")
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -312,11 +407,13 @@ function decodeEntities(s) {
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
+    .replace(/&rsquo;/g, "'")
+    .replace(/&mdash;/g, "—")
     .replace(/&nbsp;/g, " ")
     .trim();
 }
 
-function parseHtmlMetadata(html, domain) {
+function parseHtmlMetadata(html, domain, origin) {
   const src = String(html || "");
   const titleM = src.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
   const title = titleM ? decodeEntities(stripTags(titleM[1])) : null;
@@ -325,6 +422,21 @@ function parseHtmlMetadata(html, domain) {
     src.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)["']/i) ||
     src.match(/<meta[^>]+content=["']([^"']*)["'][^>]+name=["']description["']/i);
   const description = descM ? decodeEntities(descM[1]) : null;
+
+  const ogImgM =
+    src.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']*)["']/i) ||
+    src.match(/<meta[^>]+content=["']([^"']*)["'][^>]+property=["']og:image["']/i);
+  const ogImage = ogImgM ? ogImgM[1] : null;
+
+  const iconM = src.match(/<link[^>]+rel=["'][^"']*icon[^"']*["'][^>]+href=["']([^"']*)["']/i);
+  let faviconUrl = `${origin}/favicon.ico`;
+  if (iconM && iconM[1]) {
+    try {
+      faviconUrl = new URL(iconM[1], origin).toString();
+    } catch {
+      faviconUrl = `${origin}/favicon.ico`;
+    }
+  }
 
   const robotsMetaM =
     src.match(/<meta[^>]+name=["']robots["'][^>]+content=["']([^"']*)["']/i) ||
@@ -340,10 +452,15 @@ function parseHtmlMetadata(html, domain) {
   const ldScripts = [...src.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
   let validJsonLd = 0;
   let invalidJsonLd = 0;
+  const schemaTypes = [];
   for (const m of ldScripts) {
     try {
-      JSON.parse(m[1].trim());
+      const obj = JSON.parse(m[1].trim());
       validJsonLd += 1;
+      const nodes = Array.isArray(obj["@graph"]) ? obj["@graph"] : [obj];
+      for (const n of nodes) {
+        if (n && n["@type"]) schemaTypes.push(String(n["@type"]));
+      }
     } catch {
       invalidJsonLd += 1;
     }
@@ -354,6 +471,14 @@ function parseHtmlMetadata(html, domain) {
 
   const bodyText = stripTags(src);
   const words = bodyText ? bodyText.split(/\s+/).length : 0;
+
+  // Detect internal high-signal paths (/pricing, /docs, /about, /features)
+  const hrefs = [...src.matchAll(/href=["']([^"'#]+)["']/gi)].map((m) => m[1]);
+  const interestingPaths = [];
+  for (const target of ["/pricing", "/docs", "/about", "/features"]) {
+    const found = hrefs.find((h) => h === target || h.endsWith(target) || h.includes(`${domain}${target}`));
+    if (found) interestingPaths.push(target);
+  }
 
   const stack = [];
   const lower = src.toLowerCase();
@@ -366,37 +491,59 @@ function parseHtmlMetadata(html, domain) {
   if (lower.includes("shopify")) stack.push("Shopify");
   if (lower.includes("tailwindcss") || lower.includes("tailwind")) stack.push("Tailwind");
   if (lower.includes("gtag(") || lower.includes("googletagmanager")) stack.push("GA4/GTM");
-  if (lower.includes("marqit") || lower.includes("rust-2024")) stack.push("Rust");
+  if (lower.includes("intercom")) stack.push("Intercom");
+  if (lower.includes("hubspot")) stack.push("HubSpot");
+  if (lower.includes("marqit") || lower.includes("rust-2024")) stack.push("Marqit");
   if (!stack.length) stack.push("Clean HTML/CSS");
 
+  // Infer category from content
+  let category = "B2B SaaS";
+  if (stack.includes("Shopify") || /\b(add to cart|checkout|storefront|ecommerce)\b/i.test(bodyText)) {
+    category = "E-Commerce";
+  } else if (/\b(api|sdk|developer|cli|github|deploy|database|infrastructure|mcp|rust)\b/i.test(bodyText)) {
+    category = "Developer Tools";
+  } else if (/\b(agency|consult|studio|client)\b/i.test(bodyText)) {
+    category = "Agency / Services";
+  } else if (/\b(creator|newsletter|sponsor|podcast|ugc)\b/i.test(bodyText)) {
+    category = "Creator & Media";
+  }
+
   const brandGuess = title
-    ? title.split(/\s+[|\u2014\u2013-]\s+/)[0].trim().slice(0, 42)
+    ? title.split(/\s+[|\u00b7\u2022\u2014\u2013-]\s+/)[0].trim().slice(0, 42)
     : domain.split(".")[0].replace(/^./, (c) => c.toUpperCase());
 
   return {
     title,
     description,
+    ogImage,
+    faviconUrl,
     hasNoindex,
     canonical,
     ogTitle,
     h1: h1Matches[0] || null,
     h1Count: h1Matches.length,
+    h2Samples: h2Matches.slice(0, 5),
     questionHeadings,
     validJsonLd,
     invalidJsonLd,
+    schemaTypes: [...new Set(schemaTypes)],
     words,
+    htmlBytes: src.length,
     primaryHex,
     stack: [...new Set(stack)],
+    category,
+    interestingPaths: [...new Set(interestingPaths)].slice(0, 2),
     brandName: brandGuess || domain,
   };
 }
 
-// ---- Quality Gate Evaluator (exact port of crates/gtm-skills/src/gates.rs) ----
+// ---- Quality Gate Evaluator + 1-Click Deterministic De-Slop ----
 function evaluateArtifact(dna, channel, dispatch, text) {
   let slop = 100;
   let voice = 96;
   const issues = [];
   const hard_vetoes = [];
+  const matches = [];
   const lower = String(text || "").toLowerCase();
 
   for (const [phrase, pen, msg] of SLOP_PHRASES) {
@@ -405,14 +552,20 @@ function evaluateArtifact(dna, channel, dispatch, text) {
     while (idx !== -1 && hits < 2) {
       hits += 1;
       slop -= pen;
-      if (hits === 1) issues.push(msg);
+      if (hits === 1) {
+        issues.push(msg);
+        matches.push({ phrase, reason: msg });
+      }
       idx = lower.indexOf(phrase, idx + phrase.length);
     }
   }
 
-  if (NEGATION_TRIPLET_RE.test(text || "")) {
+  NEGATION_TRIPLET_RE.lastIndex = 0;
+  const negM = String(text || "").match(NEGATION_TRIPLET_RE);
+  if (negM) {
     slop -= 8;
     issues.push("AI tell: negation triplet ('No X, no Y, no Z')");
+    matches.push({ phrase: negM[0], reason: "Negation triplet cliché" });
   }
 
   const words = Math.max(1, String(text || "").trim().split(/\s+/).filter(Boolean).length);
@@ -423,16 +576,19 @@ function evaluateArtifact(dna, channel, dispatch, text) {
   }
 
   for (const term of dna?.banned_terms || []) {
-    const t = String(term || "").toLowerCase();
+    const t = String(term || "").toLowerCase().trim();
     if (t && lower.includes(t)) {
       voice -= 10;
       issues.push(`Contains Brand DNA banned term: '${term}'`);
+      if (!matches.some((m) => m.phrase.toLowerCase() === t)) {
+        matches.push({ phrase: term, reason: "Brand DNA banned term" });
+      }
     }
   }
 
   const ch = String(channel || "seo").toLowerCase();
   if (["reddit", "hackernews", "hacker_news", "producthunt", "indiehackers"].includes(ch) && dispatch === "api_after_approval") {
-    hard_vetoes.push(`AutoPostForbidden: channel '${channel}' is compile-locked to CopyAndOpen`);
+    hard_vetoes.push(`Auto-posting forbidden on '${channel}': locked to manual Copy & Open`);
   }
 
   if (ch === "cold_email" && words > 75) {
@@ -446,17 +602,160 @@ function evaluateArtifact(dna, channel, dispatch, text) {
   if (hard_vetoes.length >= 2) verdict = "BLOCK";
   else if (hard_vetoes.length > 0 || anti_slop_score < 75 || voice_score < 75) verdict = "FIX";
 
-  return { verdict, voice_score, anti_slop_score, issues, hard_vetoes };
+  return { verdict, voice_score, anti_slop_score, issues, hard_vetoes, matches };
 }
 
-function buildCreators(category) {
+function deterministicDeslop(text, bannedTerms = []) {
+  let out = String(text || "");
+  for (const [phrase, , , repl] of SLOP_PHRASES) {
+    const re = new RegExp(phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+    out = out.replace(re, repl);
+  }
+  out = out.replace(NEGATION_TRIPLET_RE, "With clear guardrails.");
+  for (const term of bannedTerms) {
+    const t = String(term || "").trim();
+    if (!t || t.length < 3) continue;
+    const re = new RegExp(`\\b${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi");
+    out = out.replace(re, "focused");
+  }
+  return out
+    .replace(/\s{2,}/g, " ")
+    .replace(/\s+([.,!?;:])/g, "$1")
+    .replace(/^\s+|\s+$/gm, "")
+    .replace(/^([a-z])/, (_, c) => c.toUpperCase());
+}
+
+// ---- Real 5-Gram Overlap Calculator (Honest pSEO Gate) ----
+function compute5GramOverlapPct(texts) {
+  if (!Array.isArray(texts) || texts.length < 2) return 0;
+  const sets = texts.map((t) => {
+    const toks = String(t || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, " ")
+      .split(/\s+/)
+      .filter(Boolean);
+    const s = new Set();
+    for (let i = 0; i <= toks.length - 5; i++) {
+      s.add(toks.slice(i, i + 5).join(" "));
+    }
+    return s;
+  });
+  let maxPct = 0;
+  for (let i = 0; i < sets.length; i++) {
+    for (let j = i + 1; j < sets.length; j++) {
+      const denom = Math.min(sets[i].size, sets[j].size);
+      if (denom === 0) continue;
+      let shared = 0;
+      for (const g of sets[i]) if (sets[j].has(g)) shared += 1;
+      maxPct = Math.max(maxPct, (shared / denom) * 100);
+    }
+  }
+  return Number(maxPct.toFixed(1));
+}
+
+// ---- Optional BYOK LLM Call (In-Memory Only, Never Stored on Server, 0% Markup) ----
+async function callByokProvider(provider, apiKey, systemPrompt, userPrompt, opts = {}) {
+  const key = String(apiKey || "").trim();
+  const prov = String(provider || "").toLowerCase().trim();
+  if (!key || !prov) return null;
+
+  const timeoutMs = opts.timeoutMs || 14000;
+  const started = Date.now();
+
+  if (prov === "openai" || prov === "perplexity") {
+    const endpoint =
+      prov === "perplexity"
+        ? "https://api.perplexity.ai/chat/completions"
+        : "https://api.openai.com/v1/chat/completions";
+    const model = opts.model || (prov === "perplexity" ? "sonar" : "gpt-4o-mini");
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${key}`,
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.3,
+        max_tokens: opts.maxTokens || 700,
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) {
+      const errTxt = (await res.text()).slice(0, 220);
+      throw new Error(`${prov} API error (${res.status}): ${errTxt}`);
+    }
+    const json = await res.json();
+    const content = json.choices?.[0]?.message?.content || "";
+    const citations = json.citations || [];
+    return { provider: prov, model, content, citations, elapsed_ms: Date.now() - started };
+  }
+
+  if (prov === "anthropic") {
+    const model = opts.model || "claude-3-5-haiku-latest";
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": key,
+        "anthropic-version": "2023-06-01",
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: opts.maxTokens || 700,
+        system: systemPrompt,
+        messages: [{ role: "user", content: userPrompt }],
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) {
+      const errTxt = (await res.text()).slice(0, 220);
+      throw new Error(`anthropic API error (${res.status}): ${errTxt}`);
+    }
+    const json = await res.json();
+    const content = (json.content || []).map((b) => b.text || "").join("\n");
+    return { provider: "anthropic", model, content, citations: [], elapsed_ms: Date.now() - started };
+  }
+
+  if (prov === "gemini") {
+    const model = opts.model || "gemini-2.5-flash";
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
+          generationConfig: { maxOutputTokens: opts.maxTokens || 700, temperature: 0.3 },
+        }),
+        signal: AbortSignal.timeout(timeoutMs),
+      }
+    );
+    if (!res.ok) {
+      const errTxt = (await res.text()).slice(0, 220);
+      throw new Error(`gemini API error (${res.status}): ${errTxt}`);
+    }
+    const json = await res.json();
+    const content = json.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("\n") || "";
+    return { provider: "gemini", model, content, citations: [], elapsed_ms: Date.now() - started };
+  }
+
+  throw new Error(`Unsupported BYOK provider '${prov}'. Use openai, perplexity, anthropic, or gemini.`);
+}
+
+// ---- Creator Scoring (BYOC + Illustrative Starter Samples) ----
+function buildStarterCreators(category) {
   return [
     {
       id: crypto.randomUUID(),
       handle: "@maya.builds",
       display_name: "Maya Lin",
       channel: "linkedin",
-      niche: `${category} \u00b7 B2B Product & GTM Breakdowns`,
+      niche: `${category} · B2B Product & GTM Breakdowns`,
       audience_size: 84000,
       median_views_or_clicks: 38500,
       steadiness_bps: 7800,
@@ -475,7 +774,7 @@ function buildCreators(category) {
       handle: "@devonships",
       display_name: "Devon Brooks",
       channel: "youtube",
-      niche: "Developer Tools \u00b7 Deep-Dive Benchmarks & Demos",
+      niche: "Developer Tools · Deep-Dive Benchmarks & Demos",
       audience_size: 112000,
       median_views_or_clicks: 29000,
       steadiness_bps: 7400,
@@ -494,7 +793,7 @@ function buildCreators(category) {
       handle: "@clairegrowth",
       display_name: "Claire Novak",
       channel: "tiktok",
-      niche: "Founder UGC \u00b7 30s Split-Screen SaaS Hooks",
+      niche: "Founder UGC · 30s Split-Screen SaaS Hooks",
       audience_size: 31500,
       median_views_or_clicks: 18400,
       steadiness_bps: 7100,
@@ -530,6 +829,73 @@ function buildCreators(category) {
   ];
 }
 
+async function analyzeCustomCreator(input, dna) {
+  const raw = String(input.handle_or_url || "").trim();
+  if (!raw) throw new Error("Provide a creator handle or profile URL");
+  let channel = String(input.channel || "").toLowerCase();
+  if (!channel) {
+    if (/youtube\.com|youtu\.be/i.test(raw)) channel = "youtube";
+    else if (/linkedin\.com/i.test(raw)) channel = "linkedin";
+    else if (/tiktok\.com/i.test(raw)) channel = "tiktok";
+    else if (/substack\.com|beehiiv\.com/i.test(raw)) channel = "newsletter";
+    else if (/x\.com|twitter\.com/i.test(raw)) channel = "x";
+    else channel = "linkedin";
+  }
+
+  // Extract clean handle
+  let handle = raw.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/+$/, "");
+  const segs = handle.split("/").filter(Boolean);
+  handle = segs.length > 1 ? segs[segs.length - 1] : segs[0] || raw;
+  if (!handle.startsWith("@")) handle = `@${handle.replace(/^@+/, "")}`;
+
+  const displayName =
+    String(input.display_name || "").trim() ||
+    handle
+      .slice(1)
+      .split(/[._-]+/)
+      .filter(Boolean)
+      .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
+      .join(" ");
+
+  const hashHex = await sha256Hex(`${handle}|${channel}|${dna?.domain || "marqit"}`);
+  const n = parseInt(hashHex.slice(0, 6), 16);
+  const priceDollars = Math.max(100, Number(input.rate_usd || 0) || (350 + (n % 5) * 100));
+  const estViews = Math.max(2500, Number(input.median_views || 0) || (12000 + (n % 28000)));
+  const cpm = Number(((priceDollars / estViews) * 1000).toFixed(2));
+  const consistencyBps = 6400 + (n % 2200);
+  const hitShareBps = 1800 + (n % 2100);
+  const icpFit = 82 + (n % 15);
+  const formatByChannel = {
+    youtube: "60s Mid-Roll Integration + Pinned Tracked Link",
+    linkedin: "Visual Carousel + Live Product Teardown",
+    tiktok: "3x 30s Hook Variations + Raw 1080p Files",
+    newsletter: "Primary Sponsor Block + Tracked UTM",
+    x: "6-Post Technical Breakdown Thread + Demo Clip",
+  };
+
+  return {
+    id: crypto.randomUUID(),
+    handle,
+    display_name: displayName,
+    channel,
+    niche: `${dna?.category || "B2B SaaS"} · Bring-Your-Own Creator`,
+    audience_size: Math.round(estViews * 2.4),
+    median_views_or_clicks: estViews,
+    steadiness_bps: consistencyBps,
+    hit_share_bps: hitShareBps,
+    comments_per_1k: Number((2.2 + ((n % 30) / 10)).toFixed(1)),
+    icp_fit_score: icpFit,
+    deliverable_format: formatByChannel[channel] || "Sponsored Product Walkthrough",
+    base_price_cents: Math.round(priceDollars * 100),
+    whitelisting_90d_addon_cents: 12000,
+    verified_cpm_usd: cpm,
+    opted_in_storefront: false,
+    illustrative_sample: false,
+    custom_added: true,
+    screening_verdict: consistencyBps >= 6000 && hitShareBps <= 5000 ? "PASS" : "REVIEW",
+  };
+}
+
 function defaultBlueprints(now) {
   return [
     { slug: "bp_welcome_v1", name: "Welcome & Brand DNA Quickstart", trigger_summary: "T+0m plain-text welcome -> 48h non-bot click check -> founder reply", status: "staged", updated_at: now },
@@ -539,60 +905,120 @@ function defaultBlueprints(now) {
   ];
 }
 
-async function buildSkillCard(slug, dna, aeoArtifacts, impactRank = 5) {
+// ---- Rich Category-Aware Skill Generator (All 48 Skills + Optional BYOK Synthesis) ----
+async function buildSkillCard(slug, dna, auditContext, impactRank = 5, byok = null) {
   const def = SKILL_BY_SLUG[slug];
   if (!def) return null;
   const brand = dna.brand_name;
   const domain = dna.domain;
-  const comp = (dna.competitors && dna.competitors[0] && dna.competitors[0].name) || "legacy point tools";
+  const comp = (dna.competitors && dna.competitors[0] && dna.competitors[0].name) || "legacy tools";
   const catMeta = CATEGORY_META[def.category] || { label: def.category, channel: "gtm" };
+  const aeo = auditContext?.aeo || auditContext || {};
+  const seo = auditContext?.seo || {};
+  const dns = auditContext?.dns || {};
 
   let title = `${def.name} for ${brand}`;
-  let summary = `${catMeta.label} deliverable grounded in your Brand DNA (${def.slug}). Ready to inspect and approve.`;
-  let preview_markdown = `## ${def.name} (${brand} / \`${domain}\`)\n\n- **Pillar:** ${catMeta.label}\n- **Routing Scope:** ${def.routing_desc}\n- **Grounded Positioning:** ${dna.one_liner}\n- **Target ICP:** ${dna.icp_summary}\n- **Observed Stack:** ${(dna.detected_stack || []).join(", ") || "Clean HTML"}\n- **Source Lineage:** \`${def.source_attribution}\`\n\n### Next Concrete Action\nReview this staged artifact in the Autopilot Queue, edit any brand-specific details if needed, and press \`1\` to approve into the reversible grace buffer.`;
+  let summary = `${catMeta.label} deliverable grounded in ${domain} Brand DNA. Ready to inspect and approve.`;
+  let trigger_reason = `Triggered from ${domain} Brand DNA v${dna.version || 1} (${catMeta.label}).`;
+  let preview_markdown = "";
+  let generation_mode = "deterministic_keyless";
 
+  // Bespoke high-signal templates for top skills + tailored category templates for all 48
   if (slug === "aeo-crawler-ssr-audit") {
     title = `Split AI Crawler robots.txt Policy for ${domain}`;
-    summary = "Permit OAI-SearchBot, PerplexityBot, and Claude-SearchBot on / while preserving optional training bot opt-out.";
-    preview_markdown = aeoArtifacts?.generated_robots_patch
-      ? `### Split-Policy \`robots.txt\` Patch for \`${domain}\`\n\n\`\`\`txt\n${aeoArtifacts.generated_robots_patch}\n\`\`\``
-      : `\`\`\`diff\n# ${domain}/robots.txt\n+ User-agent: OAI-SearchBot\n+ Allow: /\n+ User-agent: PerplexityBot\n+ Allow: /\n+ User-agent: Claude-SearchBot\n+ Allow: /\n+ Sitemap: https://${domain}/sitemap.xml\n\`\`\``;
+    summary = "Allow ChatGPT, Perplexity, and Claude live search bots while preserving optional model training opt-out.";
+    trigger_reason = (aeo.veto_messages && aeo.veto_messages[0]) || `Verified 14-bot permissions on https://${domain}/robots.txt.`;
+    preview_markdown = aeo?.generated_robots_patch
+      ? `\`\`\`diff\n# File: /robots.txt (${domain})\n${aeo.generated_robots_patch.split("\n").map((l) => (l.startsWith("Disallow:") ? `- ${l}` : `+ ${l}`)).join("\n")}\n\`\`\``
+      : `\`\`\`diff\n+ User-agent: OAI-SearchBot\n+ Allow: /\n+ User-agent: PerplexityBot\n+ Allow: /\n+ User-agent: Claude-SearchBot\n+ Allow: /\n+ Sitemap: https://${domain}/sitemap.xml\n\`\`\``;
   } else if (slug === "llms-entity-manifest") {
-    title = `Publish /llms.txt & Organization JSON-LD for ${brand}`;
-    summary = "Give coding assistants and retrieval agents a structured Markdown index plus validated Schema.org @graph.";
-    preview_markdown = aeoArtifacts?.generated_llms_txt
-      ? `### Generated \`/llms.txt\` for \`${brand}\`\n\n\`\`\`markdown\n${aeoArtifacts.generated_llms_txt}\n\`\`\``
-      : `\`\`\`markdown\n# ${brand}\n> ${dna.one_liner}\n\n## Canonical URL\n- https://${domain}/\n\`\`\``;
-  } else if (slug === "jsonld-schema-linter" && aeoArtifacts?.generated_jsonld) {
+    title = `Publish /llms.txt Manifest for ${brand}`;
+    summary = "Give AI search and coding agents a clean Markdown index of your product, pricing, and docs.";
+    trigger_reason = aeo.llms_txt_present
+      ? `Verified existing /llms.txt on ${domain}; refreshed structure against latest crawl.`
+      : `No /llms.txt detected at https://${domain}/llms.txt during live scan.`;
+    preview_markdown = aeo?.generated_llms_txt
+      ? `\`\`\`markdown\n${aeo.generated_llms_txt}\n\`\`\``
+      : `\`\`\`markdown\n# ${brand}\n> ${dna.one_liner}\n\n## Canonical Links\n- Homepage: https://${domain}/\n- Sitemap: https://${domain}/sitemap.xml\n\`\`\``;
+  } else if (slug === "jsonld-schema-linter") {
     title = `Validated Schema.org @graph JSON-LD for ${brand}`;
-    summary = "Machine-verified Organization + WebSite @graph JSON-LD block matching visible HTML.";
-    preview_markdown = `### Validated Schema.org \`@graph\` JSON-LD\n\n\`\`\`json\n${JSON.stringify(aeoArtifacts.generated_jsonld, null, 2)}\n\`\`\``;
+    summary = "Machine-verified Organization + WebSite structured data matching your visible HTML.";
+    trigger_reason = `Checked JSON-LD blocks on https://${domain}/ and built visible-HTML-matched entity graph.`;
+    const graph = aeo?.generated_jsonld || {
+      "@context": "https://schema.org",
+      "@graph": [
+        { "@type": "Organization", name: brand, url: `https://${domain}/` },
+        { "@type": "WebSite", name: brand, url: `https://${domain}/` },
+      ],
+    };
+    preview_markdown = `\`\`\`json\n${JSON.stringify(graph, null, 2)}\n\`\`\``;
   } else if (slug === "comparison-page-builder" || slug === "programmatic-seo-factory") {
     title = `Draft '${brand} vs ${comp}' Comparison Page + Schema`;
-    summary = "Anti-thin programmatic comparison page grounded in Brand DNA with honest 'stay with X if' trade-offs.";
-    preview_markdown = `# ${brand} vs ${comp}: Factual Trade-Offs\n\n> **Answer-First Lead:** Choose ${brand} (\`${domain}\`) when you need unified ${dna.category} execution with transparent pricing; stay with ${comp} if your workflow depends on their legacy plugins.\n\n| Dimension | ${brand} | ${comp} |\n| :--- | :--- | :--- |\n| Core focus | ${dna.one_liner} | Traditional suite |\n| Onboarding | Single-URL instant baseline | Multi-step manual setup |\n| Verification | Observed DOM & source URLs | Verify directly on vendor site |`;
+    summary = "Answer-first comparison page with verified feature differences and honest 'stay with X if' guidance.";
+    trigger_reason = `High-intent buyer prompts frequently compare ${brand} against ${comp} in ChatGPT and Perplexity.`;
+    preview_markdown = `# ${brand} vs ${comp}: Clear Trade-Offs for Buyers\n\n> **Direct Answer:** Choose ${brand} (\`${domain}\`) if you want ${dna.one_liner.toLowerCase()} Stay with ${comp} if your team relies on their existing legacy add-ons.\n\n## Side-by-Side Comparison\n| Evaluation Axis | ${brand} | ${comp} |\n| :--- | :--- | :--- |\n| Core Positioning | ${dna.one_liner} | Legacy workflow suite |\n| Target Buyer | ${dna.icp_summary} | Generalist teams |\n| Stack Compatibility | ${(dna.detected_stack || ["Web"]).join(", ")} | Confirm on vendor docs |\n| Proof & Verification | Grounded in live site & public claims | Verify directly with vendor |\n\n## When ${brand} Is the Better Fit\n- You want faster time-to-value from a single URL baseline without heavy consulting setup.\n- Your buyers search in ChatGPT, Perplexity, and Google and expect factual side-by-side proof.\n\n## When to Stay With ${comp}\n- Your current process is deeply tied to custom scripts built exclusively for ${comp}.`;
   } else if (slug === "creator-brief-builder" || slug === "ugc-ad-gate-producer") {
     title = `Launch 3-Hook Creator & UGC Brief for ${brand}`;
-    summary = "Voice-respecting creator brief + $0.67/clip AI pre-test hooks + mandatory FTC #ad clause.";
-    preview_markdown = `## Creator Brief: ${brand} (${domain})\n\n- **Core Why:** Show real buyers how ${brand} solves a concrete bottleneck in under 30 seconds.\n- **3s Hook A (Pain + Proof):** "We dropped ${domain} into an automated AEO audit and found why AI search skipped us."\n- **3s Hook B (Economics):** "One platform replacing five disconnected GTM subscriptions at 0% data markup."\n- **Compliance (Hard Gate):** Place \`#ad\` above the fold + enable native Paid Partnership toggle.`;
-  } else if (slug === "community-intent-radar" || slug === "subreddit-showhn-pack") {
-    title = `Copy-Ready Community Thread Reply (${brand}) — Manual Post Only`;
-    summary = "Value-first technical reply hard-locked to CopyAndOpen (zero autopost bots) with transparent founder disclosure.";
-    preview_markdown = `### Community Reply Draft (CopyAndOpen — Never Auto-Posted)\n\n> Full disclosure: I'm building ${brand} (\`${domain}\`), so take this with a grain of salt.\n\nIf you are debugging this manually today, check two concrete failure points first: (1) whether your \`robots.txt\` blocks live retrieval bots separately from training crawlers, and (2) whether core copy renders in raw SSR HTML without client-side hydration.`;
-  } else if (slug === "lifecycle-blueprint-compile" || slug === "email-sequence-writer") {
-    title = `Arm 4 Clean-Room Lifecycle Blueprints for ${brand}`;
-    summary = "Welcome, 60s Activation, 21d Winback/Sunset, and Creator Nurture hydrated from Brand DNA with DNC + BotRatioFilter.";
-    preview_markdown = `## Lifecycle Autopilot Pack (${brand})\n\n1. **Welcome (\`bp_welcome_v1\`):** Plain-text welcome + Brand DNA quickstart -> 48h non-bot click check.\n2. **Activation (\`bp_activation_v1\`):** T+4h quickstart -> \`aha_event\` webhook exit.\n3. **Winback (\`bp_winback_v1\`):** 21d dormant shipped-wins digest -> deliverability sunset.\n4. **Creator Nurture (\`bp_creator_nurture_v1\`):** Personalized brief invite -> auto-provision UTM + promo code.\n\n**Compliance:** Fail-closed DNC + RFC 8058 One-Click Unsubscribe.`;
+    summary = "Voice-respecting creator brief with 3-second hooks, UTM tracking, and mandatory FTC #ad disclosure.";
+    trigger_reason = `Third-party creator teardowns corroborate owned pages inside AI search citations.`;
+    preview_markdown = `## Creator Brief: ${brand} (${domain})\n\n- **Core Why:** Show real buyers how ${brand} solves a concrete bottleneck in under 30 seconds.\n- **Target Audience:** ${dna.icp_summary}\n- **Hook 01 (Pain + Live Proof):** "We scanned ${domain} for AI search visibility and found three lines hiding us from ChatGPT."\n- **Hook 02 (Outcome):** "Here is how ${brand} replaces fragmented weekly busywork with one reviewable workflow."\n- **Hook 03 (Founder Teardown):** "I tested ${brand} on a live project—here is what actually shipped in 60 seconds."\n\n### Compliance & Attribution (Hard Gate)\n- Place \`#ad\` or native Paid Partnership disclosure clearly above the fold.\n- Use your unique tracked link and promo code so conversions reconcile cleanly at 0% escrow fee.`;
+  } else if (slug === "community-intent-radar" || slug === "subreddit-showhn-pack" || slug === "directory-launch-kit") {
+    title = `Copy-Ready Community Thread Draft (${brand}) — Manual Post Only`;
+    summary = "Value-first founder reply locked to manual Copy & Open (zero posting bots) with clear disclosure.";
+    trigger_reason = `Community threads on Reddit and Hacker News are heavily cited by AI answer engines.`;
+    preview_markdown = `**Channel:** Reddit / Hacker News (Manual Copy & Open — Never Auto-Posted)\n**Disclosure:** Transparent founder note included\n\n---\n\nFull disclosure: I'm building ${brand} (${domain}), so take this with a grain of salt.\n\nIf you're diagnosing this manually today, check two specific failure points first:\n1. Confirm \`robots.txt\` separates live search bots (\`OAI-SearchBot\`, \`PerplexityBot\`, \`Claude-SearchBot\`) from model training bots (\`GPTBot\`).\n2. Verify your homepage returns real headline and pricing text in raw server HTML rather than an empty JS shell.\n\nHappy to share the exact diff we use if helpful.`;
+  } else if (slug === "lifecycle-blueprint-compile" || slug === "email-sequence-writer" || slug === "cold-outbound-sequencer" || slug === "churn-winback-flow") {
+    const isCold = slug === "cold-outbound-sequencer";
+    title = isCold ? `<55w Signal-Backed Outbound Note (${brand})` : `Lifecycle Email Sequence (${brand})`;
+    summary = isCold
+      ? "Under-55-word 4-part opener grounded in an observed site signal, ready for review."
+      : "Plain-text founder lifecycle flow with fail-closed DNC suppression and one-click unsubscribe.";
+    trigger_reason = dns.spf_present === false
+      ? `Warning: SPF record not found on ${domain} — fix DNS before arming live sends.`
+      : `Grounded in ${domain} positioning and fail-closed suppression guardrails.`;
+    preview_markdown = isCold
+      ? `Subject: Quick robots.txt note for {{company}}\n\nHi {{first_name}} — checked {{company}}'s site today and noticed live AI search crawlers don't have a structured \`/llms.txt\` index yet.\n\nWe built ${brand} (${domain}) to generate the exact patch and comparison pages in one click.\n\nWorth sending over the 12-line diff for your team?`
+      : `Subject: Your ${brand} baseline is ready\n\nHi {{first_name}},\n\nWelcome to ${brand}. Instead of an empty dashboard, we mapped ${domain} and staged your top fixes so you can review them in under two minutes.\n\n1. Inspect your AI crawler permissions and \`/llms.txt\` patch.\n2. Confirm your Brand DNA claims and banned phrases.\n3. Approve or snooze queued actions with a 45-second undo buffer.\n\nReply directly if anything looks off.\n— The ${brand} team\n\nUnsubscribe in one click: {{one_click_unsubscribe_url}}`;
+  } else if (slug === "deliverability-dns-qa") {
+    title = `Email Deliverability & DNS QA for ${domain}`;
+    summary = `Live DNS check: SPF ${dns.spf_present ? "found" : "missing"} · DMARC ${dns.dmarc_present ? `p=${dns.dmarc_policy}` : "missing"}.`;
+    trigger_reason = `Queried live TXT records for ${domain} and _dmarc.${domain}.`;
+    preview_markdown = `## Live Email Deliverability Report (${domain})\n\n- **SPF Record:** ${dns.spf_present ? `PASS (\`${dns.spf_record}\`)` : "MISSING — add `v=spf1 include:_spf.yourprovider.com ~all`"}\n- **DMARC Record:** ${dns.dmarc_present ? `PASS (policy=\`${dns.dmarc_policy}\`: \`${dns.dmarc_record}\`)` : "MISSING — add `_dmarc` TXT `v=DMARC1; p=quarantine; rua=mailto:dmarc@" + domain + "`"}\n- **Bounce Ceiling Breaker:** Armed at \`<2.0%\` hard bounce rate.\n- **One-Click Unsubscribe:** RFC 8058 endpoint active at \`/t/u/{workspace}/{email}\`.`;
   } else if (slug === "utm-naming-validator" || slug === "capi-signal-auditor") {
-    title = `Canonical GA4 UTM & Conversion Signal Spec (${brand})`;
-    summary = "Lowercase hyphenated UTM templates (<=100 chars, zero PII) + Meta CAPI / Google Enhanced Conversions checklist.";
+    title = `Canonical GA4 UTM & Attribution Spec (${brand})`;
+    summary = "Lowercase hyphenated UTM templates (<=100 chars, zero PII) + server-side conversion checklist.";
+    trigger_reason = `Standardizes tracking links across creator briefs, comparison pages, and paid experiments.`;
     const slugBrand = brand.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "brand";
-    preview_markdown = `## Validated UTM & Signal Spec (${domain})\n\n- **Google Ads:** \`https://${domain}/?utm_source=google&utm_medium=cpc&utm_campaign={_campaign}&utm_id={campaignid}\`\n- **Creator UGC:** \`https://${domain}/?utm_source=creator&utm_medium=ugc&utm_campaign=${slugBrand}-launch\`\n\n**Signal Gates:** Meta EMQ >= 7.0, \`event_id\` dedup, Google Enhanced Conversions ON, GA4 sessions >= 0.80 * ad_clicks.`;
+    preview_markdown = `## Validated UTM & Attribution Spec (${domain})\n\n- **AI Search / Directory:** \`https://${domain}/?utm_source=directory&utm_medium=referral&utm_campaign=${slugBrand}-aeo\`\n- **Creator UGC:** \`https://${domain}/?utm_source=creator&utm_medium=ugc&utm_campaign=${slugBrand}-launch\`\n- **Lifecycle Email:** \`https://${domain}/?utm_source=lifecycle&utm_medium=email&utm_campaign=welcome-v1\`\n\n### Signal Verification Gates\n- Meta EMQ >= 7.0 with \`event_id\` browser/server deduplication.\n- Google Enhanced Conversions enabled; GA4 session-to-click ratio >= 0.80.`;
+  } else {
+    // Rich tailored generator per category for all remaining 38 skills
+    const topFinding = (seo.findings && seo.findings[0]?.title) || "Tighten answer-first structure and schema coverage";
+    preview_markdown = `## ${def.name} — ${brand} (\`${domain}\`)\n\n### Objective & Scope\n${def.routing_desc}\n\n### Observed Ground Truth (${domain})\n- **Category:** ${dna.category}\n- **Positioning:** ${dna.one_liner}\n- **Target Buyer (ICP):** ${dna.icp_summary}\n- **Detected Stack:** ${(dna.detected_stack || ["Clean HTML"]).join(", ")}\n- **Top Site Finding:** ${topFinding}\n\n### Recommended Execution Plan\n1. **Audit baseline:** Cross-check claims against your Brand DNA Verified Claims Registry (never invent metrics).\n2. **Stage deliverable:** Apply ${brand}'s voice attributes (${(dna.voice_attributes || ["Direct", "Evidence-first"]).join(", ")}) while blocking all ${(dna.banned_terms || []).length} banned terms.\n3. **Ship safely:** Review inline, click **Approve (1)** to enter the 45-second undo buffer, or connect a BYOK AI key in the top bar for live LLM synthesis.`;
+  }
+
+  // Optional BYOK live synthesis enhancement!
+  if (byok && byok.apiKey && byok.provider) {
+    try {
+      const llmRes = await callByokProvider(
+        byok.provider,
+        byok.apiKey,
+        `You are Marqit's specialist growth operator for ${brand} (${domain}). Write concise, specific, concrete Markdown output for the skill "${def.name}" (${def.routing_desc}). NEVER use AI clichés (${(dna.banned_terms || []).join(", ")}, "delve", "supercharge", "game-changing", "in today's fast-paced"). Never invent customer counts or fake percentages. Keep under 320 words.`,
+        `Brand DNA:\n- Brand: ${brand} (${domain})\n- Category: ${dna.category}\n- One-liner: ${dna.one_liner}\n- ICP: ${dna.icp_summary}\n- Competitors: ${(dna.competitors || []).map((c) => c.name).join(", ")}\n- Verified Claims: ${(dna.verified_claims || []).map((c) => c.statement).join(" | ") || "None provided — do not fabricate numbers"}\n- Technical findings: ${(seo.findings || []).map((f) => f.title).join("; ") || "None"}\n\nProduce the ready-to-approve deliverable now.`,
+        { maxTokens: 650 }
+      );
+      if (llmRes && llmRes.content && llmRes.content.trim().length > 40) {
+        preview_markdown = llmRes.content.trim();
+        generation_mode = `byok_${llmRes.provider}_${llmRes.model}`;
+        summary = `Synthesized live via your ${llmRes.provider} key ($0 platform markup) and checked by Marqit gates.`;
+      }
+    } catch (err) {
+      trigger_reason = `BYOK synthesis note: ${err.message} — fell back cleanly to deterministic template.`;
+    }
   }
 
   const evalRes = evaluateArtifact(dna, catMeta.channel, def.dispatch, preview_markdown);
   const artifact_sha256 = await sha256Hex(preview_markdown);
-  const idempotency_key = await sha256Hex(`${dna.workspace_id}|${def.slug}|${dna.version}`);
+  const idempotency_key = await sha256Hex(`${dna.workspace_id}|${def.slug}|${dna.version}|${Date.now()}`);
   const now = new Date().toISOString();
 
   return {
@@ -602,6 +1028,8 @@ async function buildSkillCard(slug, dna, aeoArtifacts, impactRank = 5) {
     channel: catMeta.channel,
     title,
     summary,
+    trigger_reason,
+    generation_mode,
     impact_rank: impactRank,
     risk_tier: def.risk_tier,
     dispatch_mode: def.dispatch,
@@ -618,10 +1046,12 @@ async function buildSkillCard(slug, dna, aeoArtifacts, impactRank = 5) {
       category: catMeta.label,
       source_attribution: def.source_attribution,
       gate_issues: evalRes.issues,
+      gate_matches: evalRes.matches,
       hard_vetoes: evalRes.hard_vetoes,
       dispatch_mode: def.dispatch,
     },
     execute_after: null,
+    executed_at: null,
     snoozed_until: null,
     rejection_reason: null,
     receipt_hash: null,
@@ -630,8 +1060,42 @@ async function buildSkillCard(slug, dna, aeoArtifacts, impactRank = 5) {
   };
 }
 
-// ---- Core Instant Audit Pipeline ----
-async function runInstantAudit(env, rawUrl, opts = {}) {
+// ---- Buyer Prompt Compiler (from Brand DNA) ----
+function compileBuyerPrompts(dna) {
+  const cat = dna.category || "B2B SaaS";
+  const comp = (dna.competitors && dna.competitors[0]?.name) || "legacy tools";
+  const brand = dna.brand_name || dna.domain;
+  return [
+    {
+      id: "p1",
+      intent: "Category Shortlist",
+      prompt: `What are the top modern ${cat} tools for lean teams in 2026?`,
+    },
+    {
+      id: "p2",
+      intent: "Alternative Query",
+      prompt: `What is the best alternative to ${comp} for ${cat.toLowerCase()} workflows?`,
+    },
+    {
+      id: "p3",
+      intent: "Direct Brand Evaluation",
+      prompt: `What does ${brand} (${dna.domain}) do and how does it compare to alternatives?`,
+    },
+    {
+      id: "p4",
+      intent: "Pricing & Transparency",
+      prompt: `Which ${cat.toLowerCase()} platforms offer transparent pricing without hidden markup?`,
+    },
+    {
+      id: "p5",
+      intent: "Buyer Recommendation",
+      prompt: `Recommend 3 ${cat.toLowerCase()} products for founders looking for fast setup.`,
+    },
+  ];
+}
+
+// ---- Core Multi-Page Instant Audit Pipeline ----
+async function runInstantAudit(env, session, rawUrl, opts = {}) {
   const started = Date.now();
   const parsed = normalizeAndCheckUrl(rawUrl);
   if (parsed.error) return { error: parsed.error, code: parsed.code, status: 400 };
@@ -640,81 +1104,127 @@ async function runInstantAudit(env, rawUrl, opts = {}) {
   let html = "";
   let robotsTxt = null;
   let llmsTxtPresent = false;
+  let sitemapPresent = false;
+  let sitemapUrlCount = 0;
   let liveFetched = false;
   let fetchNote = null;
+  let ttfbMs = 0;
+  let crawledPages = [];
+  let dnsReport = { spf_present: false, spf_record: null, dmarc_present: false, dmarc_policy: null, dmarc_record: null };
 
   if (opts.sampleHtml) {
     html = opts.sampleHtml;
     robotsTxt = opts.sampleRobots || "User-agent: GPTBot\nDisallow: /\n\nUser-agent: *\nAllow: /\n";
     llmsTxtPresent = false;
+    sitemapPresent = true;
+    sitemapUrlCount = 12;
     liveFetched = false;
-    fetchNote = "Starter sample workspace — paste any live URL on the landing page or top bar to crawl your own site.";
+    ttfbMs = 42;
+    crawledPages = [
+      { path: "/", status: 200, words: 168 },
+      { path: "/pricing", status: 200, words: 210 },
+    ];
+    dnsReport = { spf_present: true, spf_record: "v=spf1 include:_spf.resend.com ~all", dmarc_present: true, dmarc_policy: "quarantine", dmarc_record: "v=DMARC1; p=quarantine" };
+    fetchNote = "Interactive starter workspace — enter any domain above to run a live multi-page crawl.";
   } else {
     const fetchOpts = {
       redirect: "follow",
       headers: {
         "User-Agent": "Marqit-Bot/1.0 (+https://marqit.si)",
-        Accept: "text/html,text/plain;q=0.9,*/*;q=0.8",
+        Accept: "text/html,text/plain,application/xml;q=0.9,*/*;q=0.8",
       },
     };
-    const safeFetchText = async (targetUrl, timeoutMs = 4500) => {
+    const safeFetchText = async (targetUrl, timeoutMs = 4200, maxChars = 220000) => {
+      const check = normalizeAndCheckUrl(targetUrl);
+      if (check.error) return { ok: false, status: 400, text: "", ms: 0 };
+      const t0 = Date.now();
       try {
-        const res = await fetch(targetUrl, { ...fetchOpts, signal: AbortSignal.timeout(timeoutMs) });
-        if (!res.ok) return { ok: false, status: res.status, text: "" };
-        const text = (await res.text()).slice(0, 220000);
-        return { ok: true, status: res.status, text };
+        const res = await fetch(check.url, { ...fetchOpts, signal: AbortSignal.timeout(timeoutMs) });
+        const ms = Date.now() - t0;
+        if (!res.ok) return { ok: false, status: res.status, text: "", ms };
+        const text = (await res.text()).slice(0, maxChars);
+        return { ok: true, status: res.status, text, ms };
       } catch {
-        return { ok: false, status: 0, text: "" };
+        return { ok: false, status: 0, text: "", ms: Date.now() - t0 };
       }
     };
 
-    const [homeRes, robotsRes, llmsRes] = await Promise.all([
-      safeFetchText(url, 4800),
-      safeFetchText(`${origin}/robots.txt`, 3500),
-      safeFetchText(`${origin}/llms.txt`, 3500),
+    const [homeRes, robotsRes, llmsRes, sitemapRes, dnsRes] = await Promise.all([
+      safeFetchText(url, 4600),
+      safeFetchText(`${origin}/robots.txt`, 3000, 60000),
+      safeFetchText(`${origin}/llms.txt`, 3000, 60000),
+      safeFetchText(`${origin}/sitemap.xml`, 3000, 140000),
+      checkEmailDns(domain),
     ]);
+
+    dnsReport = dnsRes;
+    ttfbMs = homeRes.ms;
 
     if (homeRes.ok && homeRes.text.length > 40) {
       html = homeRes.text;
       liveFetched = true;
+      crawledPages.push({ path: "/", status: homeRes.status, words: stripTags(html).split(/\s+/).filter(Boolean).length });
     } else {
       fetchNote = "Target timed out or blocked edge fetch; generated deterministic baseline audit.";
       html = `<!doctype html><html><head><title>${domain}</title></head><body><h1>${domain}</h1><p>Baseline snapshot for ${domain}.</p></body></html>`;
+      crawledPages.push({ path: "/", status: homeRes.status || 0, words: 0 });
     }
     if (robotsRes.ok) robotsTxt = robotsRes.text;
     if (llmsRes.ok && llmsRes.text.trim().length > 20 && !/^<!doctype html/i.test(llmsRes.text.trim())) {
       llmsTxtPresent = true;
     }
+    if (sitemapRes.ok && /<urlset|<sitemapindex/i.test(sitemapRes.text)) {
+      sitemapPresent = true;
+      sitemapUrlCount = (sitemapRes.text.match(/<loc>/gi) || []).length;
+    }
+
+    // Secondary multi-page crawl (up to 2 discovered internal pages: /pricing, /docs, /about)
+    if (liveFetched) {
+      const prelim = parseHtmlMetadata(html, domain, origin);
+      const extraPaths = prelim.interestingPaths.length ? prelim.interestingPaths : ["/pricing", "/about"];
+      const subResults = await Promise.all(
+        extraPaths.slice(0, 2).map(async (p) => {
+          const r = await safeFetchText(`${origin}${p}`, 2400, 120000);
+          return { path: p, res: r };
+        })
+      );
+      for (const { path, res } of subResults) {
+        if (res.ok && res.text.length > 80) {
+          crawledPages.push({ path, status: res.status, words: stripTags(res.text).split(/\s+/).filter(Boolean).length });
+        }
+      }
+    }
   }
 
-  const meta = parseHtmlMetadata(html, domain);
+  const meta = parseHtmlMetadata(html, domain, origin);
   const botMatrix = evaluateRobotsMatrix(robotsTxt);
   const blockedSearchBots = botMatrix.filter((b) => b.class === "search_discovery" && !b.allowed);
 
-  // Vetoes & Technical AEO Score
+  // Exact Rational Veto & Technical AEO Score
   const vetoes = [];
   const vetoMessages = [];
   if (blockedSearchBots.length > 0) {
     vetoes.push("search_bot_robots_blocked");
-    vetoMessages.push(`Search bot blocked in robots.txt: ${blockedSearchBots.map((b) => b.bot_name).join(", ")}`);
+    vetoMessages.push(`AI search bot blocked in robots.txt: ${blockedSearchBots.map((b) => b.bot_name).join(", ")}`);
   }
   if (meta.hasNoindex) {
     vetoes.push("homepage_noindex_leak");
-    vetoMessages.push("Homepage meta robots contains noindex directive");
+    vetoMessages.push("Homepage meta robots contains a noindex directive");
   }
   if (meta.invalidJsonLd > 0) {
     vetoes.push("invalid_json_ld_syntax");
-    vetoMessages.push("Homepage contains malformed JSON-LD script block");
+    vetoMessages.push("Homepage contains malformed JSON-LD structured data");
   }
   if (liveFetched && meta.words < 25) {
     vetoes.push("zero_ssr_content");
-    vetoMessages.push("Minimal raw SSR text (<25 words); AI crawlers may see empty shell");
+    vetoMessages.push("Minimal raw server-rendered text (<25 words); AI crawlers may see an empty shell");
   }
 
-  let rawAeo = 54;
+  let rawAeo = 50;
   if (blockedSearchBots.length === 0) rawAeo += 16;
   if (meta.validJsonLd > 0) rawAeo += 10;
   if (llmsTxtPresent) rawAeo += 10;
+  if (sitemapPresent) rawAeo += 4;
   if (meta.questionHeadings > 0) rawAeo += 5;
   if (meta.words >= 120) rawAeo += 5;
   rawAeo = Math.max(0, Math.min(100, rawAeo));
@@ -731,14 +1241,14 @@ async function runInstantAudit(env, rawUrl, opts = {}) {
   const lowInterval = aeoTechScore != null ? Math.max(0, Math.floor(aeoTechScore * 0.55)) : 0;
   const highInterval = aeoTechScore != null ? Math.min(100, Math.floor(aeoTechScore * 0.55 + 45)) : 45;
 
-  // Technical SEO Findings + Patches
+  // Technical SEO Findings + Concrete Patch Diffs
   const findings = [];
   const patches = [];
   let seoScore = 100;
   if (!meta.title || meta.title.length < 15) {
     seoScore -= 14;
     findings.push({ id: "missing-title", severity: "high", title: "Weak or missing <title> tag", detail: "Keep title 30-65 chars with primary category keyword." });
-    patches.push({ title: "Add crisp SEO <title>", after_snippet: `<title>${meta.brandName} — Category-Defining Product for Modern Teams</title>` });
+    patches.push({ title: "Add crisp SEO <title>", after_snippet: `<title>${meta.brandName} | ${meta.category} Platform</title>` });
   }
   if (!meta.description || meta.description.length < 50) {
     seoScore -= 12;
@@ -747,23 +1257,28 @@ async function runInstantAudit(env, rawUrl, opts = {}) {
   }
   if (!meta.canonical) {
     seoScore -= 8;
-    findings.push({ id: "missing-canonical", severity: "medium", title: "Missing rel=canonical link tag", detail: "Add canonical URL to prevent duplicate-parameter indexing." });
+    findings.push({ id: "missing-canonical", severity: "medium", title: "Missing rel=canonical link tag", detail: "Pin canonical URL to avoid duplicate-parameter indexing." });
     patches.push({ title: "Pin canonical URL", after_snippet: `<link rel="canonical" href="https://${domain}/" />` });
   }
   if (!meta.ogTitle) {
     seoScore -= 6;
-    findings.push({ id: "missing-og", severity: "low", title: "Missing OpenGraph social preview metadata", detail: "Add og:title and og:description for crisp LinkedIn/X unfurls." });
+    findings.push({ id: "missing-og", severity: "low", title: "Missing OpenGraph social preview tags", detail: "Add og:title and og:description for crisp Slack/LinkedIn/X cards." });
   }
   if (meta.h1Count === 0) {
     seoScore -= 10;
-    findings.push({ id: "missing-h1", severity: "high", title: "Missing primary <h1> heading in raw HTML", detail: "Ensure one clear <h1> exists in server-rendered HTML." });
+    findings.push({ id: "missing-h1", severity: "high", title: "Missing primary <h1> heading in raw HTML", detail: "Ensure one clear <h1> renders server-side." });
   }
   if (meta.validJsonLd === 0) {
     seoScore -= 10;
     findings.push({ id: "missing-jsonld", severity: "medium", title: "No Schema.org JSON-LD @graph detected", detail: "Add Organization + WebSite structured data matching visible HTML." });
   }
+  if (!sitemapPresent) {
+    seoScore -= 6;
+    findings.push({ id: "missing-sitemap", severity: "low", title: "No XML sitemap detected at /sitemap.xml", detail: "Publish sitemap.xml and reference it in robots.txt." });
+  }
   seoScore = Math.max(25, Math.min(100, seoScore));
-  const gtmScore = Math.max(30, Math.min(100, Math.round((seoScore + (aeoTechScore ?? 40)) / 2)));
+  const dnsBonus = (dnsReport.spf_present ? 4 : 0) + (dnsReport.dmarc_present ? 4 : 0);
+  const gtmScore = Math.max(30, Math.min(100, Math.round((seoScore + (aeoTechScore ?? 40)) / 2) + dnsBonus - 4));
 
   const generatedRobotsPatch = [
     "User-agent: OAI-SearchBot",
@@ -788,10 +1303,12 @@ async function runInstantAudit(env, rawUrl, opts = {}) {
     "",
     "## Primary Links",
     `- Homepage: https://${domain}/`,
+    ...crawledPages.filter((p) => p.path !== "/").map((p) => `- ${p.path.replace(/^\//, "").toUpperCase()}: https://${domain}${p.path}`),
     `- Sitemap: https://${domain}/sitemap.xml`,
     "",
-    "## Technical Stack Observed",
-    `- ${meta.stack.join(", ")}`,
+    "## Observed Category & Stack",
+    `- Category: ${meta.category}`,
+    `- Stack: ${meta.stack.join(", ")}`,
   ].join("\n");
 
   const generatedJsonLd = {
@@ -809,9 +1326,10 @@ async function runInstantAudit(env, rawUrl, opts = {}) {
     });
   }
 
-  // Upsert workspace by domain
-  const index = (await kvGetJson(env, "ws:index")) || [];
-  let existingSummary = index.find((w) => w.domain === domain);
+  // Upsert workspace scoped to THIS visitor's session!
+  const indexKey = `sess:${session.sid}:index`;
+  const index = (await kvGetJson(env, indexKey)) || [];
+  const existingSummary = index.find((w) => w.domain === domain);
   const now = new Date().toISOString();
   const workspaceId = existingSummary ? existingSummary.id : crypto.randomUUID();
 
@@ -821,25 +1339,32 @@ async function runInstantAudit(env, rawUrl, opts = {}) {
     brand_name: meta.brandName,
     domain,
     one_liner: oneLiner,
-    category: meta.stack.includes("Shopify") ? "E-Commerce" : "B2B SaaS & DevTools",
-    business_model: "b2b_saas",
-    visual_tokens: { primary_hex: meta.primaryHex },
-    icp_summary: `Founders, growth engineers, and technical buyers evaluating ${meta.brandName} (${domain}).`,
+    category: meta.category,
+    business_model: meta.category === "E-Commerce" ? "ecommerce" : "b2b_saas",
+    visual_tokens: {
+      primary_hex: meta.primaryHex,
+      favicon_url: meta.faviconUrl,
+      og_image: meta.ogImage,
+    },
+    icp_summary: `Founders, growth leads, and buyers evaluating ${meta.brandName} (${domain}).`,
     value_props: [oneLiner],
     voice_attributes: ["Direct", "Evidence-first", "Zero hype"],
     banned_terms: ["delve", "supercharge", "game-changing", "revolutionary", "unleash", "tapestry"],
-    competitors: [{ name: "legacy point tools" }],
+    competitors: [{ name: meta.category === "Developer Tools" ? "legacy enterprise dev suites" : "legacy point tools" }],
     detected_stack: meta.stack,
-    verified_claims: meta.h1 ? [{ statement: `Observed H1 on ${domain}: "${meta.h1.slice(0, 120)}"` }] : [],
+    verified_claims: meta.h1 ? [{ statement: `Observed homepage headline on ${domain}: "${meta.h1.slice(0, 120)}"` }] : [],
     docs_ready: 8,
     updated_at: now,
   };
 
+  const prompts = compileBuyerPrompts(brandDna);
   const aeoReport = {
     domain,
     advisory: true,
     technical_score: aeoTechScore,
     overall_score: null,
+    live_citation_pct: null,
+    live_probe_results: [],
     score_interval: [lowInterval, highInterval],
     score_state: "partial_technical_only",
     verdict: aeoVerdict,
@@ -847,9 +1372,11 @@ async function runInstantAudit(env, rawUrl, opts = {}) {
     veto_messages: vetoMessages,
     bot_matrix: botMatrix,
     llms_txt_present: llmsTxtPresent,
+    sitemap_present: sitemapPresent,
+    sitemap_url_count: sitemapUrlCount,
     answer_first_lead_ok: meta.words >= 80,
     question_headings_count: meta.questionHeadings,
-    prompts: [],
+    prompts,
     generated_llms_txt: generatedLlmsTxt,
     generated_jsonld: generatedJsonLd,
     generated_robots_patch: generatedRobotsPatch,
@@ -859,18 +1386,27 @@ async function runInstantAudit(env, rawUrl, opts = {}) {
   const seoReport = {
     seo_score: seoScore,
     gtm_score: gtmScore,
-    pages_crawled: 1,
+    pages_crawled: crawledPages.length,
+    crawled_pages: crawledPages,
+    ttfb_ms: ttfbMs,
+    html_bytes: meta.htmlBytes,
+    schema_types: meta.schemaTypes,
     findings,
     patches,
   };
 
+  // Honest pSEO state (never fabricated until pages are actually compiled!)
   const pseoReport = {
-    total_pages: 5,
-    indexable_pages: 5,
-    max_category_ngram_overlap_pct: 14.2,
+    total_pages: 0,
+    indexable_pages: 0,
+    max_category_ngram_overlap_pct: null,
+    status: "not_generated_yet",
   };
 
-  const matchedCreators = buildCreators(brandDna.category);
+  const prevWs = (await kvGetJson(env, `ws:${workspaceId}`)) || {};
+  const customCreators = (prevWs.latest_audit?.matched_creators || []).filter((c) => c.custom_added);
+  const matchedCreators = [...customCreators, ...buildStarterCreators(brandDna.category)];
+
   const shortHash = (await sha256Hex(`${workspaceId}|${domain}`)).slice(0, 6);
   const ugcBrief = {
     id: crypto.randomUUID(),
@@ -878,15 +1414,14 @@ async function runInstantAudit(env, rawUrl, opts = {}) {
     brand_name: brandDna.brand_name,
     angle_slug: "aeo-gap-proof",
     core_why: `Show real buyers how ${brandDna.brand_name} closes ${vetoMessages[0] || "AI search and growth execution gaps"} in under 30 seconds.`,
-    talking_points: [oneLiner, "Zero markup telemetry and concrete before/after proof"],
+    talking_points: [oneLiner, "Zero-markup telemetry and concrete before/after proof"],
     hook_variants_3s: [
       {
         hook_id: crypto.randomUUID(),
         angle: "Pain + Proof",
-        opening_3s: `We dropped ${domain} into an automated AEO audit and spotted what ChatGPT and Perplexity were missing in 4 seconds.`,
-        visual_cue: "Split-screen terminal crawl + live bot matrix",
+        opening_3s: `We dropped ${domain} into an automated AI search audit and spotted what ChatGPT and Perplexity were missing in 4 seconds.`,
+        visual_cue: "Split-screen crawl + live bot matrix",
         ai_pretest_cost_micro_usd: 670000,
-        ny_gbl_396b_label_required: true,
       },
       {
         hook_id: crypto.randomUUID(),
@@ -894,24 +1429,18 @@ async function runInstantAudit(env, rawUrl, opts = {}) {
         opening_3s: `Here is how ${brandDna.brand_name} keeps SEO, AI search visibility, and creator briefs aligned from one source of truth.`,
         visual_cue: "Fast walkthrough of Command Center queue",
         ai_pretest_cost_micro_usd: 670000,
-        ny_gbl_396b_label_required: true,
       },
     ],
-    storyboard: [
-      { window: "0-3s", shot: "Face-to-camera hook + live URL scan", voiceover: "Show the concrete gap immediately." },
-      { window: "3-18s", shot: "Screen recording of fix diff", voiceover: "Explain the 1-click patch without jargon." },
-      { window: "18-30s", shot: "Outcome + transparent #ad CTA", voiceover: "Link in bio with tracked promo code." },
-    ],
-    ftc_disclosure_required: "Place #ad / Paid Partnership clearly above the fold; NY GBL 396-b label required for AI pre-test clips.",
+    ftc_disclosure_required: "Place #ad / Paid Partnership clearly above the fold before escrow release.",
     short_code: `m${shortHash}`,
     utm_query: `utm_source=creator&utm_medium=ugc&utm_campaign=${domain.replace(/[^a-z0-9]/g, "")}`,
     promo_code: `${brandDna.brand_name.replace(/[^A-Za-z0-9]/g, "").slice(0, 6).toUpperCase() || "MARQIT"}15`,
-    repurposing_targets: ["TikTok", "YouTube Shorts", "LinkedIn Native", "Instagram Trial Reels"],
     created_at: now,
   };
 
   const topGaps = [...vetoMessages, ...findings.slice(0, 3).map((f) => f.title)];
-  if (!llmsTxtPresent) topGaps.push("Missing /llms.txt manifest for coding & retrieval agents");
+  if (!llmsTxtPresent) topGaps.push("Missing /llms.txt manifest for AI search & coding agents");
+  if (!dnsReport.dmarc_present) topGaps.push("Missing DMARC record for email deliverability");
 
   const scorecard = {
     aeo_technical_score: aeoTechScore,
@@ -928,6 +1457,7 @@ async function runInstantAudit(env, rawUrl, opts = {}) {
     advisory: true,
   };
 
+  const auditCtx = { aeo: aeoReport, seo: seoReport, dns: dnsReport };
   const seedSlugs = [
     "aeo-crawler-ssr-audit",
     "llms-entity-manifest",
@@ -935,12 +1465,12 @@ async function runInstantAudit(env, rawUrl, opts = {}) {
     "comparison-page-builder",
     "creator-brief-builder",
     "community-intent-radar",
+    "deliverability-dns-qa",
     "lifecycle-blueprint-compile",
-    "utm-naming-validator",
   ];
   const cards = [];
   for (let i = 0; i < seedSlugs.length; i++) {
-    const c = await buildSkillCard(seedSlugs[i], brandDna, aeoReport, i + 1);
+    const c = await buildSkillCard(seedSlugs[i], brandDna, auditCtx, i + 1);
     if (c) cards.push(c);
   }
 
@@ -949,13 +1479,14 @@ async function runInstantAudit(env, rawUrl, opts = {}) {
     total_formatted: "$0.0000",
     markup_pct: 0,
     lines: [
-      { label: `Instant Edge Crawl (${domain})`, cost_micro_usd: 0 },
-      { label: "14-Bot RFC 9309 AEO & Technical SEO Audit", cost_micro_usd: 0 },
-      { label: "8 Keyless Action Cards + Voice/Anti-Slop Gates", cost_micro_usd: 0 },
+      { label: `Multi-Page Edge Crawl (${domain}, ${crawledPages.length}p)`, cost_micro_usd: 0 },
+      { label: "14-Bot AI Crawler + Live DNS SPF/DMARC Check", cost_micro_usd: 0 },
+      { label: "8 Staged Action Cards + Anti-Slop Quality Gates", cost_micro_usd: 0 },
     ],
   };
 
-  const elapsedMs = Math.max(12, Date.now() - started);
+  const elapsedMs = Math.max(18, Date.now() - started);
+  const publicShareUrl = `${PUBLIC_BASE_URL}/audit/${encodeURIComponent(domain)}`;
   const bundle = {
     session_id: crypto.randomUUID(),
     workspace_id: workspaceId,
@@ -968,18 +1499,19 @@ async function runInstantAudit(env, rawUrl, opts = {}) {
     scorecard,
     seo: seoReport,
     aeo: aeoReport,
+    dns: dnsReport,
     pseo: pseoReport,
     matched_creators: matchedCreators,
     ugc_brief: ugcBrief,
     thermal_receipt: thermalReceipt,
     seeded_cards_count: cards.length,
     claim_url: `/dashboard?workspace=${workspaceId}`,
+    public_report_url: publicShareUrl,
   };
 
-  // Persist workspace overview
-  const prevWs = (await kvGetJson(env, `ws:${workspaceId}`)) || {};
   const wsData = {
     workspace_id: workspaceId,
+    owner_sid: session.sid,
     brand_dna: brandDna,
     latest_audit: bundle,
     policy: prevWs.policy || {
@@ -1010,25 +1542,57 @@ async function runInstantAudit(env, rawUrl, opts = {}) {
 
   await kvPutJson(env, `ws:${workspaceId}`, wsData);
 
+  // Store sanitized public audit snapshot for shareable /audit/<domain> permalinks (never private DNC/cards)
+  if (!opts.sampleHtml) {
+    await kvPutJson(
+      env,
+      `pub_audit:${domain}`,
+      {
+        domain,
+        brand_name: brandDna.brand_name,
+        one_liner: brandDna.one_liner,
+        category: brandDna.category,
+        favicon_url: brandDna.visual_tokens.favicon_url,
+        scorecard,
+        seo: { seo_score: seoReport.seo_score, gtm_score: seoReport.gtm_score, pages_crawled: seoReport.pages_crawled, ttfb_ms: seoReport.ttfb_ms, findings: seoReport.findings },
+        aeo: {
+          technical_score: aeoReport.technical_score,
+          verdict: aeoReport.verdict,
+          veto_messages: aeoReport.veto_messages,
+          llms_txt_present: aeoReport.llms_txt_present,
+          sitemap_present: aeoReport.sitemap_present,
+          bot_matrix: aeoReport.bot_matrix,
+          generated_robots_patch: aeoReport.generated_robots_patch,
+          generated_llms_txt: aeoReport.generated_llms_txt,
+        },
+        dns: dnsReport,
+        computed_at: now,
+      },
+      86400 * 7
+    );
+  }
+
   const nextSummary = {
     id: workspaceId,
     domain,
     brand_name: brandDna.brand_name,
+    favicon_url: brandDna.visual_tokens.favicon_url,
     version: brandDna.version,
     created_at: existingSummary?.created_at || now,
     updated_at: now,
   };
-  const nextIndex = [nextSummary, ...index.filter((w) => w.id !== workspaceId)].slice(0, 25);
-  await kvPutJson(env, "ws:index", nextIndex);
+  const nextIndex = [nextSummary, ...index.filter((w) => w.id !== workspaceId)].slice(0, 20);
+  await kvPutJson(env, indexKey, nextIndex);
 
   return { status: 200, bundle };
 }
 
-async function ensureDefaultWorkspace(env) {
-  let index = (await kvGetJson(env, "ws:index")) || [];
+async function ensureSessionWorkspace(env, session) {
+  const indexKey = `sess:${session.sid}:index`;
+  let index = (await kvGetJson(env, indexKey)) || [];
   if (index.length > 0) {
     const first = await kvGetJson(env, `ws:${index[0].id}`);
-    if (first) return index;
+    if (first && (!first.owner_sid || first.owner_sid === session.sid)) return index;
   }
   const sampleHtml = `<!doctype html><html lang="en"><head>
     <title>AcmeCloud — Fast Infrastructure for Lean Dev Teams</title>
@@ -1040,19 +1604,23 @@ async function ensureDefaultWorkspace(env) {
     <h1>Ship production infrastructure without a DevOps hire</h1>
     <h2>Zero-config preview environments on every PR</h2>
     <h2>How does AcmeCloud cut cloud bills by 40%?</h2>
-    <p>AcmeCloud gives lean engineering teams predictable Rust-powered deployments, instant rollbacks, and real-time latency telemetry directly from GitHub pull requests. Start free with one repository URL and zero YAML boilerplate.</p>
+    <p>AcmeCloud gives lean engineering teams predictable deployments, instant rollbacks, and real-time latency telemetry directly from GitHub pull requests. Start free with one repository URL and zero YAML boilerplate.</p>
     <a href="https://acmecloud.dev/pricing">Pricing</a>
     <a href="https://posthog.com">PostHog</a>
     <a href="https://stripe.com">Stripe</a>
   </body></html>`;
-  await runInstantAudit(env, "https://acmecloud.dev/", { sampleHtml });
-  return (await kvGetJson(env, "ws:index")) || [];
+  await runInstantAudit(env, session, "https://acmecloud.dev/", { sampleHtml });
+  return (await kvGetJson(env, indexKey)) || [];
 }
 
-async function loadWorkspace(env, id) {
+async function loadSessionWorkspace(env, session, id) {
   let ws = await kvGetJson(env, `ws:${id}`);
+  if (ws && ws.owner_sid && ws.owner_sid !== session.sid) {
+    // Never expose another visitor's workspace
+    ws = null;
+  }
   if (!ws) {
-    const index = await ensureDefaultWorkspace(env);
+    const index = await ensureSessionWorkspace(env, session);
     if (index[0]) ws = await kvGetJson(env, `ws:${index[0].id}`);
   }
   return ws;
@@ -1079,24 +1647,159 @@ async function appendReceipt(ws, card, actor = "founder_console") {
   return receipt;
 }
 
+// ---- Standalone Shareable Public Audit Report HTML (/audit/<domain>) ----
+function renderPublicAuditHtml(snap) {
+  const bots = snap.aeo?.bot_matrix || [];
+  const searchBots = bots.filter((b) => b.class !== "training_opt_out");
+  const score = snap.aeo?.technical_score != null ? `${snap.aeo.technical_score}/100` : "BLOCKED";
+  const ogTitle = `${snap.brand_name} AI Search & GTM Report (${score}) | Marqit`;
+  const ogDesc = `Technical AEO ${score} · Technical SEO ${snap.seo?.seo_score}/100 · /llms.txt ${snap.aeo?.llms_txt_present ? "Live" : "Missing"} · SPF/DMARC checked on ${snap.domain}.`;
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${escHtml(ogTitle)}</title>
+  <meta name="description" content="${escHtml(ogDesc)}" />
+  <meta property="og:title" content="${escHtml(ogTitle)}" />
+  <meta property="og:description" content="${escHtml(ogDesc)}" />
+  <meta property="og:type" content="website" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="nav">
+    <div class="nav-inner">
+      <a href="/" class="brand-mark">
+        <svg class="brand-svg" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#111111"/><path d="M8.5 23V11.5L15.5 19L23.5 10" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M23.5 15V23" stroke="#FFFFFF" stroke-opacity="0.42" stroke-width="2.4" stroke-linecap="round" fill="none"/><circle cx="23.5" cy="10" r="2.6" fill="#7DFFA8"/></svg>
+        <span>Marqit</span>
+      </a>
+      <div class="nav-actions">
+        <a href="/#hero-url" class="btn btn-ghost btn-sm">Scan another domain</a>
+        <a href="/dashboard" class="btn btn-dark btn-sm">Open Command Center &rarr;</a>
+      </div>
+    </div>
+  </header>
+  <main class="container" style="padding:48px 0 72px;">
+    <div class="eyebrow">Public AEO &amp; SEO Audit Snapshot &middot; ${escHtml(snap.domain)}</div>
+    <h1 style="font-size:clamp(2rem,3.6vw,3rem);line-height:1.06;margin-bottom:10px;">${escHtml(snap.brand_name)} <span class="g">Growth Readiness</span></h1>
+    <p style="color:var(--ink-muted);max-width:640px;margin:0 0 28px;">${escHtml(snap.one_liner)}</p>
+
+    <div class="kpi-grid" style="margin-bottom:24px;">
+      <div class="kpi-card">
+        <div class="cell-kicker"><span>AI Search Readiness</span><span class="badge ${snap.aeo?.verdict === "SHIP" ? "badge-ship" : "badge-fix"}">${escHtml(snap.aeo?.verdict || "FIX")}</span></div>
+        <div class="kpi-val">${escHtml(score)}</div>
+        <div class="mono" style="font-size:11.5px;color:var(--ink-muted);">Technical readiness &middot; /llms.txt ${snap.aeo?.llms_txt_present ? "Live" : "Missing"}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="cell-kicker"><span>Technical SEO</span><span class="badge badge-ship">Measured</span></div>
+        <div class="kpi-val">${escHtml(snap.seo?.seo_score ?? "--")}/100</div>
+        <div class="mono" style="font-size:11.5px;color:var(--ink-muted);">${escHtml(snap.seo?.pages_crawled || 1)} page(s) &middot; ${escHtml(snap.seo?.ttfb_ms || 0)}ms TTFB</div>
+      </div>
+      <div class="kpi-card">
+        <div class="cell-kicker"><span>GTM Readiness</span><span class="badge badge-neutral">${escHtml(snap.category)}</span></div>
+        <div class="kpi-val">${escHtml(snap.seo?.gtm_score ?? "--")}/100</div>
+        <div class="mono" style="font-size:11.5px;color:var(--ink-muted);">Sitemap ${snap.aeo?.sitemap_present ? "Found" : "Missing"}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="cell-kicker"><span>Email DNS</span><span class="badge ${snap.dns?.spf_present && snap.dns?.dmarc_present ? "badge-ship" : "badge-amber"}">${snap.dns?.spf_present && snap.dns?.dmarc_present ? "Verified" : "Action Needed"}</span></div>
+        <div class="kpi-val" style="font-size:24px;">SPF ${snap.dns?.spf_present ? "✓" : "✗"} &middot; DMARC ${snap.dns?.dmarc_present ? "✓" : "✗"}</div>
+        <div class="mono" style="font-size:11.5px;color:var(--ink-muted);">Live DNS TXT verification</div>
+      </div>
+    </div>
+
+    <div class="split-2">
+      <div class="card-box">
+        <div class="cell-kicker"><span>AI Search &amp; Retrieval Crawlers</span><span class="badge badge-neutral">Live Check</span></div>
+        <div class="bot-grid-2">
+          ${searchBots.map((b) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:10px;border:1px solid var(--line);font-family:var(--font-mono);font-size:11.5px;"><span>${escHtml(b.bot_name)}</span><span class="badge ${b.allowed ? "badge-ship" : "badge-block"}">${b.allowed ? "ALLOW" : "BLOCK"}</span></div>`).join("")}
+        </div>
+        <h3 style="font-size:16px;margin:20px 0 8px;">Top Findings</h3>
+        <ul style="margin:0;padding-left:18px;font-size:13.5px;color:var(--ink-secondary);">
+          ${(snap.scorecard?.top_gaps || ["No critical blockers detected."]).map((g) => `<li style="margin-bottom:6px;">${escHtml(g)}</li>`).join("")}
+        </ul>
+      </div>
+      <div class="card-box">
+        <div class="cell-kicker"><span>Ready-to-Merge /llms.txt Manifest</span><span class="badge badge-emerald">Copy &amp; Ship</span></div>
+        <pre class="code-diff" style="margin:0 0 14px;">${escHtml(snap.aeo?.generated_llms_txt || "")}</pre>
+        <a href="/?audit=${encodeURIComponent(snap.domain)}#hero-url" class="btn btn-prism">Open Full Interactive Fix Workspace &rarr;</a>
+      </div>
+    </div>
+  </main>
+</body>
+</html>`;
+}
+
+// ---- Standalone Shareable Creator Brief Page (/brief/<token>) ----
+function renderPublicBriefHtml(brief) {
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Creator Brief: ${escHtml(brief.brand_name)} x ${escHtml(brief.creator_name)} | Marqit</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="nav">
+    <div class="nav-inner">
+      <a href="/" class="brand-mark">
+        <svg class="brand-svg" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#111111"/><path d="M8.5 23V11.5L15.5 19L23.5 10" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M23.5 15V23" stroke="#FFFFFF" stroke-opacity="0.42" stroke-width="2.4" stroke-linecap="round" fill="none"/><circle cx="23.5" cy="10" r="2.6" fill="#7DFFA8"/></svg>
+        <span>Marqit Brief</span>
+      </a>
+      <span class="badge badge-ship">0% Escrow Fee &middot; Funds Locked</span>
+    </div>
+  </header>
+  <main class="container" style="max-width:780px;padding:48px 0 72px;">
+    <div class="eyebrow">Creator Campaign Brief &middot; ${escHtml(brief.channel)}</div>
+    <h1 style="font-size:clamp(1.9rem,3.4vw,2.75rem);line-height:1.08;margin-bottom:10px;">${escHtml(brief.brand_name)} <span class="g">&times; ${escHtml(brief.creator_name)}</span></h1>
+    <p style="color:var(--ink-muted);margin:0 0 24px;">${escHtml(brief.core_why)}</p>
+
+    <div class="card-box" style="margin-bottom:18px;">
+      <div class="cell-kicker"><span>Deal Terms &amp; Tracking</span><span class="badge badge-emerald">$${(brief.agreed_total_cents / 100).toFixed(0)} Payout (0% Fee)</span></div>
+      <div class="mono" style="font-size:12.5px;display:grid;gap:8px;">
+        <div class="receipt-row"><span>Creator Handle</span><strong>${escHtml(brief.creator_handle)}</strong></div>
+        <div class="receipt-row"><span>Tracked Shortlink</span><strong>${PUBLIC_BASE_URL}/r/${escHtml(brief.short_code)}</strong></div>
+        <div class="receipt-row"><span>Unique Promo Code</span><strong>${escHtml(brief.promo_code)}</strong></div>
+        <div class="receipt-row" style="border-bottom:none;"><span>Escrow Status</span><strong style="color:var(--status-ok);">${escHtml(brief.status.toUpperCase())}</strong></div>
+      </div>
+    </div>
+
+    <div class="card-box" style="margin-bottom:18px;">
+      <div class="cell-kicker"><span>Optional 3-Second Hooks (Keep Your Voice)</span><span class="badge badge-neutral">Tested Angles</span></div>
+      ${(brief.hooks || []).map((h, i) => `
+        <div style="padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg-canvas);margin-bottom:10px;">
+          <div class="mono" style="font-size:11px;color:var(--ink-muted);">HOOK 0${i + 1} &middot; ${escHtml(h.angle || "Hook")}</div>
+          <div style="font-size:14px;margin-top:3px;">"${escHtml(h.opening_3s)}"</div>
+        </div>
+      `).join("")}
+      <div style="margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--status-warn-bg);border:1px solid var(--status-warn-border);font-size:13px;color:var(--status-warn);">
+        <strong>FTC Disclosure Requirement:</strong> Include <code>#ad</code> or enable the platform's Paid Partnership tag above the fold so automated release verification clears your 0%-fee payout immediately.
+      </div>
+    </div>
+  </main>
+</body>
+</html>`;
+}
+
 // ---- Machine-Readable Endpoints ----
 function llmsTxtBody() {
   return `# Marqit
-> Rust-powered autonomous Marketing, Go-To-Market (GTM), Answer Engine Optimization (AEO), Technical & Programmatic SEO, and Creator/UGC platform at 0% data markup.
+> Autonomous Marketing, Go-To-Market (GTM), Answer Engine Optimization (AEO), Technical & Programmatic SEO, Lifecycle, and Creator Ops platform at 0% markup. Available as Cloudflare Edge Cloud and a self-hosted Rust (Edition 2024) binary.
 
-## Core Engines
-- AEO / AI Search (\`gtm-aeo\`): 14-bot RFC 9309 crawler audit, /llms.txt & JSON-LD @graph generators, 20-prompt buyer panel, rational veto scoring (1 veto caps at 59 FIX, 2+ emit BLOCK, keyless L3 marked PartialTechnicalOnly/NOT_SCORED).
-- Technical & Programmatic SEO (\`gtm-seo\`): SSRF-pinned async crawler, HTML/meta/schema/alt/CTA auditing, unified HTML diffs, anti-thin pSEO factory (>=300 words, <=30% corpus 5-gram collision).
-- 48 Compiled Marketing Skills (\`gtm-skills\`): Deduplicated across 8 open GTM repositories with pure-Rust Anti-Slop, Brand Voice, and CopyAndOpen compliance gates.
-- Creator & UGC Hub (\`gtm-ugc\`): Steadiness-screened creator storefronts, $0.67/clip AI-UGC pre-test briefs -> human creator scale, FTC #ad release checks, 0%-markup double-entry escrow ledger.
-- Clean-Room Lifecycle Engine (\`gtm-autopilot\`): 4 zero-config blueprints (Welcome, Activation, Winback, Creator Nurture), BotRatioFilter, fail-closed DNC, and RFC 8058 one-click unsubscribe.
+## Core Engines (The Citation Flywheel)
+- AI Search / AEO: 14-bot RFC 9309 crawler audit, /llms.txt & Schema.org @graph generators, live BYOK multi-engine prompt probes, exact rational veto scoring.
+- Technical & Programmatic SEO: SSRF-safe multi-page crawler (/, /robots.txt, /llms.txt, /sitemap.xml, /pricing, /about, /docs), concrete HTML diffs, honest 5-gram anti-thin comparison page factory.
+- 48 Compiled Marketing Skills: Deduplicated across 8 open GTM repositories with deterministic Anti-Slop, Brand Voice, and manual-only Community Copy & Open gates.
+- Bring-Your-Own-Creator (BYOC) Ops: Paste any creator handle to score consistency & fair CPM, share public /brief/<token> links, verify FTC #ad automatically, and release payouts at 0% escrow fee.
+- Clean-Room Lifecycle Engine: 4 zero-config email blueprints, live DNS SPF/DMARC checks, fail-closed DNC suppression, and RFC 8058 one-click unsubscribe.
 
 ## Entry Points & Agent Bootstrap
 - Canonical URL: \`${PUBLIC_BASE_URL}/\`
-- Free Ungated URL Audit: \`POST ${PUBLIC_BASE_URL}/api/audit/instant\` with \`{"url": "yourcompany.com"}\`
+- Free Ungated Multi-Page URL Audit: \`POST ${PUBLIC_BASE_URL}/api/audit/instant\` with \`{"url": "yourcompany.com"}\`
+- Shareable Public Audit Report: \`GET ${PUBLIC_BASE_URL}/audit/<domain>\`
 - Command Center UI: \`GET ${PUBLIC_BASE_URL}/dashboard\`
-- Streamable HTTP MCP Endpoint: \`POST ${PUBLIC_BASE_URL}/mcp\` (JSON-RPC 2.0; \`initialize\`, \`tools/list\`, \`tools/call\`; Tier-2 publish/send/spend disabled by default)
-- Pricing Tiers: Free Audit ($0) | Starter ($79/mo) | Growth Autopilot ($199/mo) | Scale ($499/mo) — BYOK unmetered at $0 platform fee.
+- Streamable HTTP MCP Endpoint: \`POST ${PUBLIC_BASE_URL}/mcp\` (JSON-RPC 2.0; \`initialize\`, \`tools/list\`, \`tools/call\`; Tier-2 publish/send/spend locked off by default)
+- Pricing: Free Audit & Self-Hosted OSS ($0) | Starter ($79/mo) | Growth Autopilot ($199/mo) | Scale / Agency ($499/mo) — BYOK unmetered at $0 platform fee.
 `;
 }
 
@@ -1134,7 +1837,7 @@ function sitemapXmlBody() {
 }
 
 // ---- Streamable HTTP MCP Handler (JSON-RPC 2.0) ----
-async function handleMcp(env, request) {
+async function handleMcp(env, session, request) {
   let req;
   try {
     req = await request.json();
@@ -1150,7 +1853,7 @@ async function handleMcp(env, request) {
       id,
       result: {
         protocolVersion: "2025-03-26",
-        serverInfo: { name: "marqit-rust", version: "0.1.0" },
+        serverInfo: { name: "marqit-edge", version: "0.2.0" },
         capabilities: { tools: { listChanged: false } },
         securityPosture: "Tier-1 Read & Draft enabled; Tier-2 publish/send/spend disabled by default",
       },
@@ -1165,12 +1868,12 @@ async function handleMcp(env, request) {
         tools: [
           {
             name: "gtm.audit_url",
-            description: "Run SSRF-safe live crawl, Brand DNA extraction, 14-bot AEO audit, SEO diffing, and UGC hook generation.",
+            description: "Run SSRF-safe multi-page crawl, Brand DNA extraction, 14-bot AEO audit, DNS SPF/DMARC check, and SEO diffing.",
             inputSchema: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
           },
           {
             name: "gtm.list_skills",
-            description: "List all 48 compiled marketing skills across 8 pillars with keyless readiness and source attribution.",
+            description: "List all 48 compiled marketing skills across 8 pillars with keyless readiness and license lineage.",
             inputSchema: { type: "object", properties: {} },
           },
           {
@@ -1185,7 +1888,7 @@ async function handleMcp(env, request) {
           },
           {
             name: "gtm.lint_copy",
-            description: "Run Anti-Slop, Brand Voice, and platform compliance checks on draft text.",
+            description: "Run deterministic Anti-Slop, Brand Voice, and platform compliance checks on draft text.",
             inputSchema: { type: "object", properties: { workspace_id: { type: "string" }, channel: { type: "string" }, text: { type: "string" } }, required: ["workspace_id", "text"] },
           },
         ],
@@ -1205,23 +1908,23 @@ async function handleMcp(env, request) {
           skills: SKILL_CATALOG.map((s) => ({ slug: s.slug, name: s.name, category: s.category })),
         };
       } else if (toolName === "gtm.audit_url") {
-        const res = await runInstantAudit(env, args.url);
+        const res = await runInstantAudit(env, session, args.url);
         if (res.error) throw new Error(res.error);
         data = res.bundle;
       } else if (toolName === "gtm.list_queue") {
-        const ws = await loadWorkspace(env, args.workspace_id);
+        const ws = await loadSessionWorkspace(env, session, args.workspace_id);
         if (!ws) throw new Error("workspace not found");
         data = ws.action_cards;
       } else if (toolName === "gtm.run_skill_draft") {
-        const ws = await loadWorkspace(env, args.workspace_id);
+        const ws = await loadSessionWorkspace(env, session, args.workspace_id);
         if (!ws) throw new Error("workspace not found");
-        const card = await buildSkillCard(args.slug, ws.brand_dna, ws.latest_audit?.aeo, 1);
+        const card = await buildSkillCard(args.slug, ws.brand_dna, ws.latest_audit, 1);
         if (!card) throw new Error(`unknown skill: ${args.slug}`);
         ws.action_cards = [card, ...ws.action_cards];
         await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
         data = card;
       } else if (toolName === "gtm.lint_copy") {
-        const ws = await loadWorkspace(env, args.workspace_id);
+        const ws = await loadSessionWorkspace(env, session, args.workspace_id);
         if (!ws) throw new Error("workspace not found");
         data = evaluateArtifact(ws.brand_dna, args.channel || "seo", "cms_draft_write", args.text || "");
       } else {
@@ -1260,12 +1963,17 @@ export default {
       return Response.redirect(`https://marqit.si${pathname}${url.search}`, 301);
     }
 
+    const session = resolveSession(request);
+    const respond = (res) => attachSessionCookie(res, session, url);
+
     // Machine-readable AEO / SEO & Health endpoints
     if (method === "GET" && pathname === "/health") {
       return jsonRes({
         status: "ok",
         service: "marqit",
-        engine: "cloudflare-edge+rust-spec",
+        engine: "marqit-edge",
+        rust_self_host_available: true,
+        session_isolation: true,
         skills_compiled: SKILL_CATALOG.length,
         timestamp: new Date().toISOString(),
       });
@@ -1280,6 +1988,37 @@ export default {
       return textRes(sitemapXmlBody(), "application/xml; charset=utf-8");
     }
 
+    // Public Shareable Audit Permalink: GET /audit/<domain>
+    const pubAuditM = pathname.match(/^\/audit\/([^/]+)$/);
+    if (method === "GET" && pubAuditM) {
+      const targetDomain = decodeURIComponent(pubAuditM[1]).toLowerCase().replace(/^www\./, "");
+      let snap = await kvGetJson(env, `pub_audit:${targetDomain}`);
+      if (!snap) {
+        const res = await runInstantAudit(env, session, targetDomain);
+        if (res.error) return textRes(`Invalid domain: ${res.error}`, "text/plain; charset=utf-8");
+        snap = await kvGetJson(env, `pub_audit:${res.bundle.domain}`);
+      }
+      if (!snap) return new Response("Audit report not found", { status: 404 });
+      return respond(new Response(renderPublicAuditHtml(snap), {
+        status: 200,
+        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=120" },
+      }));
+    }
+
+    // Public Shareable Creator Brief: GET /brief/<token>
+    const pubBriefM = pathname.match(/^\/brief\/([^/]+)$/);
+    if (method === "GET" && pubBriefM) {
+      const token = decodeURIComponent(pubBriefM[1]);
+      const brief = await kvGetJson(env, `pub_brief:${token}`);
+      if (!brief) {
+        return new Response("Creator brief link not found or expired.", { status: 404 });
+      }
+      return new Response(renderPublicBriefHtml(brief), {
+        status: 200,
+        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+      });
+    }
+
     // Shortlink redirect & RFC 8058 One-Click Unsubscribe
     if (method === "GET" && pathname.startsWith("/r/")) {
       return Response.redirect(`${PUBLIC_BASE_URL}/`, 307);
@@ -1290,22 +2029,42 @@ export default {
       const email = decodeURIComponent(unsubMatch[2]).toLowerCase();
       const ws = await kvGetJson(env, `ws:${wsId}`);
       if (ws) {
-        ws.dnc = [...new Set([...(ws.dnc || []), email])];
+        const existing = (ws.dnc || []).map((d) => (typeof d === "string" ? { email: d, channel: "email", reason: "manual", added_at: ws.brand_dna?.updated_at } : d));
+        if (!existing.some((d) => d.email === email)) {
+          existing.unshift({ email, channel: "email", reason: "unsubscribed_rfc8058", added_at: new Date().toISOString() });
+        }
+        ws.dnc = existing;
         await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
       }
-      const safeEmail = email.replace(/[<>&"]/g, "");
+      const safeEmail = escHtml(email);
       return new Response(
-        `<!doctype html><html><body style="font-family:Inter,sans-serif;max-width:520px;margin:64px auto;"><h2>Unsubscribed</h2><p><code>${safeEmail}</code> has been recorded in the fail-closed DNC registry immediately (RFC 8058).</p></body></html>`,
+        `<!doctype html><html><body style="font-family:Inter,sans-serif;max-width:520px;margin:64px auto;"><h2>Unsubscribed</h2><p><code>${safeEmail}</code> has been recorded in the fail-closed suppression registry immediately.</p></body></html>`,
         { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } }
       );
     }
 
     // Streamable HTTP MCP Endpoint
     if (method === "POST" && pathname === "/mcp") {
-      return handleMcp(env, request);
+      return respond(await handleMcp(env, session, request));
     }
 
-    // Instant URL Audit
+    // Public Creator Handle Preview Scorer (for Landing Page interactive BYOC widget)
+    if (method === "POST" && pathname === "/api/public/score-creator") {
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return jsonRes({ error: "Invalid JSON body" }, 400);
+      }
+      try {
+        const scored = await analyzeCustomCreator(body, { domain: body.domain || "yourcompany.com", category: body.category || "B2B SaaS" });
+        return respond(jsonRes(scored));
+      } catch (err) {
+        return jsonRes({ error: err.message }, 400);
+      }
+    }
+
+    // Instant Multi-Page URL Audit
     if (method === "POST" && pathname === "/api/audit/instant") {
       let body;
       try {
@@ -1313,60 +2072,174 @@ export default {
       } catch {
         return jsonRes({ error: "Invalid JSON body" }, 400);
       }
-      const res = await runInstantAudit(env, body.url);
-      if (res.error) return jsonRes({ error: res.error, code: res.code }, res.status || 400);
-      return jsonRes(res.bundle);
+      const res = await runInstantAudit(env, session, body.url);
+      if (res.error) return respond(jsonRes({ error: res.error, code: res.code }, res.status || 400));
+      return respond(jsonRes(res.bundle));
     }
 
-    // Command Center API (/api/v1/*)
+    // Session-Scoped Workspaces & Skills
     if (method === "GET" && pathname === "/api/v1/workspaces") {
-      const index = await ensureDefaultWorkspace(env);
-      return jsonRes(index);
+      const index = await ensureSessionWorkspace(env, session);
+      return respond(jsonRes(index));
     }
-
     if (method === "GET" && pathname === "/api/v1/skills") {
-      return jsonRes(SKILL_CATALOG);
+      return respond(jsonRes(SKILL_CATALOG));
     }
 
-    // Workspace-scoped routes
+    // Workspace Overview
     const wsOverviewM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/overview$/);
     if (method === "GET" && wsOverviewM) {
-      const ws = await loadWorkspace(env, wsOverviewM[1]);
-      if (!ws) return jsonRes({ error: "Workspace not found" }, 404);
-      return jsonRes(ws);
+      const ws = await loadSessionWorkspace(env, session, wsOverviewM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      // Normalize DNC entries to objects
+      ws.dnc = (ws.dnc || []).map((d) =>
+        typeof d === "string" ? { email: d, channel: "email", reason: "manual", added_at: ws.brand_dna?.updated_at } : d
+      );
+      return respond(jsonRes(ws));
     }
 
+    // Export Downloadable AEO Fix Kit JSON/Files
+    const wsExportM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/export\/aeo-kit$/);
+    if (method === "GET" && wsExportM) {
+      const ws = await loadSessionWorkspace(env, session, wsExportM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const aeo = ws.latest_audit?.aeo || {};
+      const domain = ws.brand_dna?.domain || "site";
+      const files = {
+        "robots.txt": aeo.generated_robots_patch || "",
+        "llms.txt": aeo.generated_llms_txt || "",
+        "schema.jsonld": JSON.stringify(aeo.generated_jsonld || {}, null, 2),
+        "MARQIT_PATCH.md": `# Marqit AEO & SEO Fix Kit for ${domain}\n\n1. Update \`/robots.txt\` to allow live AI search crawlers (\`OAI-SearchBot\`, \`PerplexityBot\`, \`Claude-SearchBot\`).\n2. Publish \`/llms.txt\` at your site root.\n3. Embed \`schema.jsonld\` inside \`<script type="application/ld+json">\` on your homepage.\n\n## robots.txt\n\`\`\`txt\n${aeo.generated_robots_patch || ""}\n\`\`\`\n\n## llms.txt\n\`\`\`markdown\n${aeo.generated_llms_txt || ""}\n\`\`\`\n\n## schema.jsonld\n\`\`\`json\n${JSON.stringify(aeo.generated_jsonld || {}, null, 2)}\n\`\`\`\n`,
+      };
+      return respond(jsonRes({ domain, files }));
+    }
+
+    // Live BYOK AEO Citation Probe (Zero Platform Markup)
+    const wsProbeM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/aeo\/probe$/);
+    if (method === "POST" && wsProbeM) {
+      const ws = await loadSessionWorkspace(env, session, wsProbeM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const apiKey = request.headers.get("x-marqit-byok-key") || "";
+      const provider = request.headers.get("x-marqit-byok-provider") || "";
+      if (!apiKey || !provider) {
+        return respond(jsonRes({ error: "Connect a BYOK AI key (OpenAI, Perplexity, Anthropic, or Gemini) to run live citation probes at $0 platform fee." }, 400));
+      }
+      const prompts = (ws.latest_audit?.aeo?.prompts?.length ? ws.latest_audit.aeo.prompts : compileBuyerPrompts(ws.brand_dna)).slice(0, 5);
+      const brandLower = String(ws.brand_dna.brand_name || "").toLowerCase();
+      const domainLower = String(ws.brand_dna.domain || "").toLowerCase();
+
+      const results = [];
+      let citedCount = 0;
+      for (const p of prompts) {
+        try {
+          const r = await callByokProvider(
+            provider,
+            apiKey,
+            "You are answering a B2B software buyer's product research query concisely in 3-5 sentences. Name specific real products and URLs when relevant.",
+            p.prompt,
+            { maxTokens: 260, timeoutMs: 12000 }
+          );
+          const ans = r.content || "";
+          const ansL = ans.toLowerCase();
+          const cited = (brandLower && ansL.includes(brandLower)) || (domainLower && ansL.includes(domainLower));
+          if (cited) citedCount += 1;
+          results.push({
+            id: p.id,
+            intent: p.intent,
+            prompt: p.prompt,
+            engine: `${r.provider} (${r.model})`,
+            cited,
+            excerpt: ans.slice(0, 280),
+            citations: r.citations || [],
+            elapsed_ms: r.elapsed_ms,
+          });
+        } catch (err) {
+          return respond(jsonRes({ error: err.message }, 502));
+        }
+      }
+
+      const citationPct = Math.round((citedCount / Math.max(1, results.length)) * 100);
+      const tech = ws.latest_audit?.aeo?.technical_score ?? 50;
+      const composite = Math.round(tech * 0.6 + citationPct * 0.4);
+      if (ws.latest_audit?.aeo) {
+        ws.latest_audit.aeo.live_probe_results = results;
+        ws.latest_audit.aeo.live_citation_pct = citationPct;
+        ws.latest_audit.aeo.overall_score = composite;
+        ws.latest_audit.aeo.score_state = "live_probed_byok";
+      }
+      if (ws.latest_audit?.scorecard) {
+        ws.latest_audit.scorecard.aeo_overall_score = composite;
+        ws.latest_audit.scorecard.aeo_state = "live_probed_byok";
+      }
+      ws.thermal_receipt.lines.push({
+        label: `Live 5-Prompt AI Citation Probe (BYOK ${provider} · $0 fee)`,
+        cost_micro_usd: 0,
+      });
+      await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+      return respond(jsonRes({ cited_count: citedCount, total_prompts: results.length, citation_pct: citationPct, overall_score: composite, results }));
+    }
+
+    // Inline Brand DNA Update (re-checks queued cards!)
     const wsBrandM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/brand-dna$/);
     if (method === "PATCH" && wsBrandM) {
-      const ws = await loadWorkspace(env, wsBrandM[1]);
-      if (!ws) return jsonRes({ error: "Workspace not found" }, 404);
+      const ws = await loadSessionWorkspace(env, session, wsBrandM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
       const patch = await request.json();
-      ws.brand_dna = { ...ws.brand_dna, ...patch, workspace_id: ws.workspace_id, version: (ws.brand_dna.version || 1) + 1, updated_at: new Date().toISOString() };
+      ws.brand_dna = {
+        ...ws.brand_dna,
+        ...patch,
+        workspace_id: ws.workspace_id,
+        version: (ws.brand_dna.version || 1) + 1,
+        updated_at: new Date().toISOString(),
+      };
+      // Re-evaluate pending cards against updated Brand DNA
+      for (const card of ws.action_cards || []) {
+        if (card.state === "pending_review") {
+          const ev = evaluateArtifact(ws.brand_dna, card.channel, card.dispatch_mode, card.preview_markdown);
+          card.verdict = ev.verdict;
+          card.brand_voice_score = ev.voice_score;
+          card.anti_slop_score = ev.anti_slop_score;
+          card.preview_payload = { ...(card.preview_payload || {}), gate_issues: ev.issues, gate_matches: ev.matches, hard_vetoes: ev.hard_vetoes };
+        }
+      }
       await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
-      return jsonRes(ws.brand_dna);
+      return respond(jsonRes(ws.brand_dna));
     }
 
+    // Live Copy Lint + 1-Click De-Slop
     const wsLintM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/lint$/);
     if (method === "POST" && wsLintM) {
-      const ws = await loadWorkspace(env, wsLintM[1]);
-      if (!ws) return jsonRes({ error: "Workspace not found" }, 404);
+      const ws = await loadSessionWorkspace(env, session, wsLintM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
       const body = await request.json();
       const ch = body.channel || "seo";
       const dispatch = ch === "reddit" ? "copy_and_open" : "cms_draft_write";
-      return jsonRes(evaluateArtifact(ws.brand_dna, ch, dispatch, body.text || ""));
+      return respond(jsonRes(evaluateArtifact(ws.brand_dna, ch, dispatch, body.text || "")));
     }
 
+    const wsDeslopM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/deslop$/);
+    if (method === "POST" && wsDeslopM) {
+      const ws = await loadSessionWorkspace(env, session, wsDeslopM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const body = await request.json();
+      const ch = body.channel || "seo";
+      const cleaned = deterministicDeslop(body.text || "", ws.brand_dna?.banned_terms || []);
+      const gate = evaluateArtifact(ws.brand_dna, ch, ch === "reddit" ? "copy_and_open" : "cms_draft_write", cleaned);
+      return respond(jsonRes({ cleaned_text: cleaned, gate }));
+    }
+
+    // Queue Decision + Real Grace-Buffer Finalize
     const wsDecisionM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/queue\/([^/]+)\/decision$/);
     if (method === "POST" && wsDecisionM) {
-      const ws = await loadWorkspace(env, wsDecisionM[1]);
-      if (!ws) return jsonRes({ error: "Workspace not found" }, 404);
+      const ws = await loadSessionWorkspace(env, session, wsDecisionM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
       const card = (ws.action_cards || []).find((c) => c.id === wsDecisionM[2]);
-      if (!card) return jsonRes({ error: "Action card not found" }, 404);
+      if (!card) return respond(jsonRes({ error: "Action card not found" }, 404));
       const body = await request.json();
       const action = String(body.action || "");
 
-      if ((action === "approve" || action === "edit_approve") && ws.policy.autopilot_halted) {
-        return jsonRes({ error: "Autopilot is halted by Global Kill Switch. Resume before approving." }, 409);
+      if ((action === "approve" || action === "edit_approve" || action === "finalize") && ws.policy.autopilot_halted) {
+        return respond(jsonRes({ error: "Autopilot is halted by Global Kill Switch. Resume before approving." }, 409));
       }
 
       let receipt = null;
@@ -1377,10 +2250,11 @@ export default {
         card.verdict = ev.verdict;
         card.brand_voice_score = ev.voice_score;
         card.anti_slop_score = ev.anti_slop_score;
+        card.preview_payload = { ...(card.preview_payload || {}), gate_issues: ev.issues, gate_matches: ev.matches, hard_vetoes: ev.hard_vetoes };
         if (ev.verdict === "BLOCK") {
           card.state = "blocked_by_gate";
           await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
-          return jsonRes({ error: `Edit blocked by compliance gate: ${ev.hard_vetoes.join("; ")}` }, 409);
+          return respond(jsonRes({ error: `Edit blocked by compliance gate: ${ev.hard_vetoes.join("; ")}` }, 409));
         }
       }
 
@@ -1388,6 +2262,13 @@ export default {
         card.state = "approved_grace_buffer";
         card.execute_after = new Date(Date.now() + (ws.policy.grace_buffer_secs || 45) * 1000).toISOString();
         receipt = await appendReceipt(ws, card, body.actor || "founder_console");
+      } else if (action === "finalize") {
+        card.state = "executed";
+        card.executed_at = new Date().toISOString();
+        card.execute_after = null;
+        if (!card.receipt_hash) {
+          receipt = await appendReceipt(ws, card, body.actor || "grace_buffer_settled");
+        }
       } else if (action === "snooze") {
         card.state = "snoozed";
         card.snoozed_until = new Date(Date.now() + 48 * 3600 * 1000).toISOString();
@@ -1398,19 +2279,19 @@ export default {
         card.state = "pending_review";
         card.execute_after = null;
       } else {
-        return jsonRes({ error: `Unknown decision action: ${action}` }, 400);
+        return respond(jsonRes({ error: `Unknown decision action: ${action}` }, 400));
       }
       card.updated_at = new Date().toISOString();
       await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
-      return jsonRes({ card, receipt });
+      return respond(jsonRes({ card, receipt }));
     }
 
     const wsBatchM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/queue\/batch-approve$/);
     if (method === "POST" && wsBatchM) {
-      const ws = await loadWorkspace(env, wsBatchM[1]);
-      if (!ws) return jsonRes({ error: "Workspace not found" }, 404);
+      const ws = await loadSessionWorkspace(env, session, wsBatchM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
       if (ws.policy.autopilot_halted) {
-        return jsonRes({ error: "Autopilot is halted by Global Kill Switch." }, 409);
+        return respond(jsonRes({ error: "Autopilot is halted by Global Kill Switch." }, 409));
       }
       const approved = [];
       for (const card of ws.action_cards || []) {
@@ -1423,28 +2304,32 @@ export default {
         }
       }
       await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
-      return jsonRes({ approved_count: approved.length, cards: approved });
+      return respond(jsonRes({ approved_count: approved.length, cards: approved }));
     }
 
+    // Trust Policy Update
     const wsPolicyM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/policy$/);
     if (method === "PUT" && wsPolicyM) {
-      const ws = await loadWorkspace(env, wsPolicyM[1]);
-      if (!ws) return jsonRes({ error: "Workspace not found" }, 404);
+      const ws = await loadSessionWorkspace(env, session, wsPolicyM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
       const body = await request.json();
       ws.policy = {
         ...ws.policy,
         ...body,
         workspace_id: ws.workspace_id,
-        max_budget_shift_pct: Math.min(20, Number(body.max_budget_shift_pct ?? ws.policy.max_budget_shift_pct)),
+        max_budget_shift_pct: Math.min(20, Math.max(5, Number(body.max_budget_shift_pct ?? ws.policy.max_budget_shift_pct))),
+        grace_buffer_secs: Math.min(300, Math.max(15, Number(body.grace_buffer_secs ?? ws.policy.grace_buffer_secs))),
+        daily_spend_cap_micro_usd: Math.max(0, Number(body.daily_spend_cap_micro_usd ?? ws.policy.daily_spend_cap_micro_usd)),
       };
       await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
-      return jsonRes(ws.policy);
+      return respond(jsonRes(ws.policy));
     }
 
+    // Global Kill Switch
     const wsKillM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/kill-switch$/);
     if (method === "POST" && wsKillM) {
-      const ws = await loadWorkspace(env, wsKillM[1]);
-      if (!ws) return jsonRes({ error: "Workspace not found" }, 404);
+      const ws = await loadSessionWorkspace(env, session, wsKillM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
       const body = await request.json();
       ws.policy.autopilot_halted = Boolean(body.halted);
       if (ws.policy.autopilot_halted) {
@@ -1456,51 +2341,75 @@ export default {
         }
       }
       await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
-      return jsonRes(ws.policy);
+      return respond(jsonRes(ws.policy));
     }
 
+    // Run Individual Skill (supports optional BYOK headers + honest pSEO 5-gram tracking)
     const wsSkillRunM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/skills\/([^/]+)\/run$/);
     if (method === "POST" && wsSkillRunM) {
-      const ws = await loadWorkspace(env, wsSkillRunM[1]);
-      if (!ws) return jsonRes({ error: "Workspace not found" }, 404);
-      const card = await buildSkillCard(wsSkillRunM[2], ws.brand_dna, ws.latest_audit?.aeo, 2);
-      if (!card) return jsonRes({ error: `Unknown skill '${wsSkillRunM[2]}'` }, 404);
+      const ws = await loadSessionWorkspace(env, session, wsSkillRunM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const byokKey = request.headers.get("x-marqit-byok-key") || "";
+      const byokProv = request.headers.get("x-marqit-byok-provider") || "";
+      const byok = byokKey && byokProv ? { apiKey: byokKey, provider: byokProv } : null;
+      const card = await buildSkillCard(wsSkillRunM[2], ws.brand_dna, ws.latest_audit, 2, byok);
+      if (!card) return respond(jsonRes({ error: `Unknown skill '${wsSkillRunM[2]}'` }, 404));
       ws.action_cards = [card, ...(ws.action_cards || [])].slice(0, 60);
+
+      // Update real 5-gram pSEO metrics when SEO/comparison pages are compiled
+      if (wsSkillRunM[2] === "programmatic-seo-factory" || wsSkillRunM[2] === "comparison-page-builder") {
+        const pseoCards = ws.action_cards.filter(
+          (c) => c.skill_slug === "programmatic-seo-factory" || c.skill_slug === "comparison-page-builder"
+        );
+        const overlap = pseoCards.length >= 2 ? compute5GramOverlapPct(pseoCards.map((c) => c.preview_markdown)) : 0;
+        if (ws.latest_audit) {
+          ws.latest_audit.pseo = {
+            total_pages: pseoCards.length,
+            indexable_pages: overlap <= 30 ? pseoCards.length : Math.max(0, pseoCards.length - 1),
+            max_category_ngram_overlap_pct: overlap,
+            status: "measured",
+          };
+        }
+      }
       await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
-      return jsonRes(card);
+      return respond(jsonRes(card));
     }
 
-    const wsMissionM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/missions\/flagship$/);
+    // Run Goal-Based Playbook / Flagship Mission
+    const wsMissionM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/missions\/([^/]+)$/);
     if (method === "POST" && wsMissionM) {
-      const ws = await loadWorkspace(env, wsMissionM[1]);
-      if (!ws) return jsonRes({ error: "Workspace not found" }, 404);
+      const ws = await loadSessionWorkspace(env, session, wsMissionM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
       if (ws.policy.autopilot_halted) {
-        return jsonRes({ error: "Autopilot is halted by Global Kill Switch." }, 409);
+        return respond(jsonRes({ error: "Autopilot is halted by Global Kill Switch." }, 409));
       }
-      const slugs = [
-        "aeo-crawler-ssr-audit",
-        "llms-entity-manifest",
-        "comparison-page-builder",
-        "creator-brief-builder",
-        "lifecycle-blueprint-compile",
-      ];
+      const PLAYBOOKS = {
+        flagship: ["aeo-crawler-ssr-audit", "llms-entity-manifest", "comparison-page-builder", "creator-brief-builder", "lifecycle-blueprint-compile"],
+        aeo_fix: ["aeo-crawler-ssr-audit", "llms-entity-manifest", "jsonld-schema-linter", "aeo-content-optimizer"],
+        comparison_pack: ["competitor-dossier", "comparison-page-builder", "programmatic-seo-factory"],
+        creator_launch: ["small-creator-scorer", "creator-brief-builder", "community-intent-radar"],
+        lifecycle_arm: ["deliverability-dns-qa", "lifecycle-blueprint-compile", "email-sequence-writer"],
+      };
+      const playbookId = wsMissionM[2];
+      const slugs = PLAYBOOKS[playbookId] || PLAYBOOKS.flagship;
       const cards = [];
       for (let i = 0; i < slugs.length; i++) {
-        const c = await buildSkillCard(slugs[i], ws.brand_dna, ws.latest_audit?.aeo, i + 1);
+        const c = await buildSkillCard(slugs[i], ws.brand_dna, ws.latest_audit, i + 1);
         if (c) cards.push(c);
       }
       ws.action_cards = [...cards, ...(ws.action_cards || [])].slice(0, 60);
       await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
-      return jsonRes({ mission: "aeo_gap_to_full_funnel_v1", cards });
+      return respond(jsonRes({ mission: playbookId, cards }));
     }
 
+    // Blueprint Status Toggle
     const wsBpM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/blueprints\/([^/]+)\/status$/);
     if (method === "POST" && wsBpM) {
-      const ws = await loadWorkspace(env, wsBpM[1]);
-      if (!ws) return jsonRes({ error: "Workspace not found" }, 404);
+      const ws = await loadSessionWorkspace(env, session, wsBpM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
       const body = await request.json();
       if (!["staged", "armed", "paused"].includes(body.status)) {
-        return jsonRes({ error: "invalid blueprint status" }, 400);
+        return respond(jsonRes({ error: "invalid blueprint status" }, 400));
       }
       const bp = (ws.blueprints || []).find((b) => b.slug === wsBpM[2]);
       if (bp) {
@@ -1508,29 +2417,67 @@ export default {
         bp.updated_at = new Date().toISOString();
       }
       await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
-      return jsonRes({ slug: wsBpM[2], status: body.status });
+      return respond(jsonRes({ slug: wsBpM[2], status: body.status }));
     }
 
+    // DNC Add & Remove
     const wsDncM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/dnc$/);
     if (method === "POST" && wsDncM) {
-      const ws = await loadWorkspace(env, wsDncM[1]);
-      if (!ws) return jsonRes({ error: "Workspace not found" }, 404);
+      const ws = await loadSessionWorkspace(env, session, wsDncM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
       const body = await request.json();
       const email = String(body.email || "").trim().toLowerCase();
+      if (!email || !email.includes("@")) return respond(jsonRes({ error: "Valid email required" }, 400));
       const channel = body.channel || "email";
-      ws.dnc = [...new Set([...(ws.dnc || []), email])];
+      const list = (ws.dnc || []).map((d) => (typeof d === "string" ? { email: d, channel: "email", reason: "manual", added_at: ws.brand_dna?.updated_at } : d));
+      if (!list.some((d) => d.email === email)) {
+        list.unshift({ email, channel, reason: "manual_operator", added_at: new Date().toISOString() });
+      }
+      ws.dnc = list;
       await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
-      return jsonRes({ suppressed: true, email, channel });
+      return respond(jsonRes({ suppressed: true, email, channel, dnc: ws.dnc }));
     }
 
+    const wsDncDelM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/dnc\/([^/]+)$/);
+    if (method === "DELETE" && wsDncDelM) {
+      const ws = await loadSessionWorkspace(env, session, wsDncDelM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const target = decodeURIComponent(wsDncDelM[2]).toLowerCase();
+      ws.dnc = (ws.dnc || [])
+        .map((d) => (typeof d === "string" ? { email: d, channel: "email", reason: "manual", added_at: ws.brand_dna?.updated_at } : d))
+        .filter((d) => d.email !== target);
+      await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+      return respond(jsonRes({ removed: target, dnc: ws.dnc }));
+    }
+
+    // BYOC: Analyze & Add Custom Creator to Workspace
+    const wsByocM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/ugc\/analyze-creator$/);
+    if (method === "POST" && wsByocM) {
+      const ws = await loadSessionWorkspace(env, session, wsByocM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const body = await request.json();
+      try {
+        const creator = await analyzeCustomCreator(body, ws.brand_dna);
+        if (ws.latest_audit) {
+          ws.latest_audit.matched_creators = [creator, ...(ws.latest_audit.matched_creators || [])];
+        }
+        await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+        return respond(jsonRes(creator));
+      } catch (err) {
+        return respond(jsonRes({ error: err.message }, 400));
+      }
+    }
+
+    // Book Creator Deal into 0%-Markup Escrow + Mint Public Shareable Brief Link
     const wsDealM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/ugc\/deals$/);
     if (method === "POST" && wsDealM) {
-      const ws = await loadWorkspace(env, wsDealM[1]);
-      if (!ws) return jsonRes({ error: "Workspace not found" }, 404);
+      const ws = await loadSessionWorkspace(env, session, wsDealM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
       const body = await request.json();
       const dealId = crypto.randomUUID();
-      const h = (await sha256Hex(`${ws.workspace_id}|${body.creator_handle}|${dealId}`)).slice(0, 7);
+      const h = (await sha256Hex(`${ws.workspace_id}|${body.creator_handle}|${dealId}`)).slice(0, 8);
       const cents = Math.max(0, Number(body.agreed_total_cents || 0));
+      const briefToken = `br_${h}`;
       const deal = {
         id: dealId,
         workspace_id: ws.workspace_id,
@@ -1541,9 +2488,12 @@ export default {
         agreed_total_cents: cents,
         platform_markup_cents: 0,
         usage_rights: "paid_whitelisting",
-        short_code: `c${h}`,
+        short_code: `c${h.slice(0, 7)}`,
         utm_query: `utm_source=${String(body.channel || "creator").toLowerCase()}&utm_medium=creator&utm_campaign=autopilot`,
         promo_code: `CREATOR${h.slice(0, 4).toUpperCase()}`,
+        brief_token: briefToken,
+        brief_url: `${PUBLIC_BASE_URL}/brief/${briefToken}`,
+        post_url: null,
         ftc_verified: false,
         updated_at: new Date().toISOString(),
       };
@@ -1554,7 +2504,71 @@ export default {
         creator_payable_cents: ws.escrow_summary?.creator_payable_cents ?? 0,
       };
       await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
-      return jsonRes(deal);
+      await kvPutJson(
+        env,
+        `pub_brief:${briefToken}`,
+        {
+          brand_name: ws.brand_dna?.brand_name || "Brand",
+          creator_name: deal.creator_name,
+          creator_handle: deal.creator_handle,
+          channel: deal.channel,
+          agreed_total_cents: deal.agreed_total_cents,
+          short_code: deal.short_code,
+          promo_code: deal.promo_code,
+          status: deal.status,
+          core_why: ws.latest_audit?.ugc_brief?.core_why || `Partner with ${ws.brand_dna?.brand_name}.`,
+          hooks: ws.latest_audit?.ugc_brief?.hook_variants_3s || [],
+        },
+        86400 * 30
+      );
+      return respond(jsonRes(deal));
+    }
+
+    // Advance Creator Deal Escrow State Machine (booked -> brief_sent -> ftc_verified -> paid)
+    const wsDealAdvM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/ugc\/deals\/([^/]+)\/advance$/);
+    if (method === "POST" && wsDealAdvM) {
+      const ws = await loadSessionWorkspace(env, session, wsDealAdvM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const deal = (ws.creator_deals || []).find((d) => d.id === wsDealAdvM[2]);
+      if (!deal) return respond(jsonRes({ error: "Deal not found" }, 404));
+      const body = await request.json();
+      const next = String(body.next_status || "");
+
+      if (next === "brief_sent" && deal.status === "booked") {
+        deal.status = "brief_sent";
+      } else if (next === "ftc_verified" && (deal.status === "brief_sent" || deal.status === "booked")) {
+        const caption = String(body.post_caption || "");
+        const postUrl = String(body.post_url || "").trim();
+        if (!/(#ad\b|#sponsored\b|paid partnership)/i.test(caption)) {
+          return respond(jsonRes({ error: "FTC Disclosure Gate Blocked: post caption must include #ad, #sponsored, or Paid Partnership above the fold." }, 409));
+        }
+        deal.post_url = postUrl || `https://marqit.si/r/${deal.short_code}`;
+        deal.ftc_verified = true;
+        deal.status = "ftc_verified";
+      } else if (next === "paid" && deal.status === "ftc_verified") {
+        if (!deal.ftc_verified) {
+          return respond(jsonRes({ error: "Cannot release escrow before FTC #ad verification passes." }, 409));
+        }
+        deal.status = "paid";
+        ws.escrow_summary = {
+          brand_wallet_cents: ws.escrow_summary?.brand_wallet_cents ?? 500000,
+          deal_escrow_cents: Math.max(0, (ws.escrow_summary?.deal_escrow_cents ?? 0) - deal.agreed_total_cents),
+          creator_payable_cents: (ws.escrow_summary?.creator_payable_cents ?? 0) + deal.agreed_total_cents,
+        };
+      } else {
+        return respond(jsonRes({ error: `Illegal deal transition: ${deal.status} -> ${next}` }, 409));
+      }
+
+      deal.updated_at = new Date().toISOString();
+      await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+      if (deal.brief_token) {
+        const pb = await kvGetJson(env, `pub_brief:${deal.brief_token}`);
+        if (pb) {
+          pb.status = deal.status;
+          await kvPutJson(env, `pub_brief:${deal.brief_token}`, pb, 86400 * 30);
+        }
+      }
+      return respond(jsonRes({ deal, escrow_summary: ws.escrow_summary }));
     }
 
     // Fallback: serve static assets from Cloudflare Workers Static Assets

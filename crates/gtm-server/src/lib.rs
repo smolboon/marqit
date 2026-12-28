@@ -6,11 +6,14 @@ use axum::{
         Html, IntoResponse, Redirect, Response,
         sse::{Event, KeepAlive, Sse},
     },
-    routing::{get, patch, post, put},
+    routing::{delete, get, patch, post, put},
 };
 use chrono::Utc;
 use gtm_autopilot::{AutopilotEngine, TriageDecisionRequest};
-use gtm_core::{AutopilotPolicy, BrandDna, DispatchMode, DncReason, GtmError, sha256_hex};
+use gtm_core::{
+    AutopilotPolicy, AutonomyLevel, BrandDna, CompetitorRef, DispatchMode, DncReason, GtmError,
+    VerifiedClaim, sha256_hex,
+};
 use gtm_skills::{SKILL_CATALOG, evaluate_artifact};
 use gtm_ugc::{CreatorChannel, CreatorDeal, DealStatus, UsageRightsScope};
 use serde::{Deserialize, Serialize};
@@ -113,17 +116,20 @@ pub fn build_router(state: AppState) -> Router {
         // Workspace & Autopilot Command Center API
         .route("/api/v1/workspaces", get(list_workspaces))
         .route("/api/v1/workspaces/{id}/overview", get(workspace_overview))
+        .route("/api/v1/workspaces/{id}/export/aeo-kit", get(export_aeo_kit))
         .route("/api/v1/workspaces/{id}/brand-dna", patch(update_brand_dna))
         .route("/api/v1/workspaces/{id}/lint", post(lint_copy))
+        .route("/api/v1/workspaces/{id}/deslop", post(deslop_copy))
         .route("/api/v1/workspaces/{id}/queue/{card_id}/decision", post(triage_decision))
         .route("/api/v1/workspaces/{id}/queue/batch-approve", post(batch_approve))
         .route("/api/v1/workspaces/{id}/policy", put(update_policy))
         .route("/api/v1/workspaces/{id}/kill-switch", post(kill_switch))
         .route("/api/v1/skills", get(list_skills))
         .route("/api/v1/workspaces/{id}/skills/{slug}/run", post(run_skill))
-        .route("/api/v1/workspaces/{id}/missions/flagship", post(run_flagship))
+        .route("/api/v1/workspaces/{id}/missions/{playbook}", post(run_playbook))
         .route("/api/v1/workspaces/{id}/blueprints/{slug}/status", post(set_blueprint_status))
         .route("/api/v1/workspaces/{id}/dnc", post(add_dnc_entry))
+        .route("/api/v1/workspaces/{id}/dnc/{email}", delete(delete_dnc_entry))
         .route("/api/v1/workspaces/{id}/ugc/deals", post(book_creator_deal))
         // Embedded Streamable HTTP MCP Endpoint (JSON-RPC 2.0)
         .route("/mcp", post(mcp_handler))
@@ -307,6 +313,7 @@ struct WorkspaceOverview {
     receipts: Vec<gtm_core::CryptographicActionReceipt>,
     blueprints: Vec<gtm_core::LifecycleBlueprint>,
     contacts: Vec<gtm_core::Contact>,
+    dnc: Vec<serde_json::Value>,
     creator_deals: Vec<serde_json::Value>,
     escrow_summary: gtm_db::EscrowSummary,
 }
@@ -327,17 +334,110 @@ async fn workspace_overview(
         receipts: db.list_action_receipts(id, 15)?,
         blueprints: db.list_blueprints(id)?,
         contacts: db.list_contacts(id)?,
+        dnc: db.list_dnc(id)?,
         creator_deals: db.list_creator_deals_json(id)?,
         escrow_summary: db.get_escrow_summary(id)?,
     }))
 }
 
+async fn export_aeo_kit(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let dna = state
+        .engine
+        .db
+        .get_latest_brand_dna(id)?
+        .ok_or_else(|| GtmError::NotFound(format!("brand dna for {id}")))?;
+    let audit = state.engine.db.get_latest_audit_blob(id)?.unwrap_or_default();
+    let robots = audit["aeo"]["generated_robots_patch"]
+        .as_str()
+        .unwrap_or("")
+        .to_string();
+    let llms = audit["aeo"]["generated_llms_txt"]
+        .as_str()
+        .unwrap_or("")
+        .to_string();
+    let schema = serde_json::to_string_pretty(&audit["aeo"]["generated_jsonld"])
+        .unwrap_or_else(|_| "{}".into());
+    let patch_md = format!(
+        "# Marqit AEO & SEO Fix Kit for {}\n\n## robots.txt\n```txt\n{robots}\n```\n\n## llms.txt\n```markdown\n{llms}\n```\n\n## schema.jsonld\n```json\n{schema}\n```\n",
+        dna.domain
+    );
+    Ok(Json(serde_json::json!({
+        "domain": dna.domain,
+        "files": {
+            "robots.txt": robots,
+            "llms.txt": llms,
+            "schema.jsonld": schema,
+            "MARQIT_PATCH.md": patch_md
+        }
+    })))
+}
+
 async fn update_brand_dna(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
-    Json(mut dna): Json<BrandDna>,
+    Json(patch): Json<serde_json::Value>,
 ) -> Result<Json<BrandDna>, ApiError> {
+    let mut dna = state
+        .engine
+        .db
+        .get_latest_brand_dna(id)?
+        .ok_or_else(|| GtmError::NotFound(format!("brand dna for {id}")))?;
+    if let Some(v) = patch.get("brand_name").and_then(|v| v.as_str()) {
+        dna.brand_name = v.to_string();
+    }
+    if let Some(v) = patch.get("category").and_then(|v| v.as_str()) {
+        dna.category = v.to_string();
+    }
+    if let Some(v) = patch.get("one_liner").and_then(|v| v.as_str()) {
+        dna.one_liner = v.to_string();
+    }
+    if let Some(v) = patch.get("icp_summary").and_then(|v| v.as_str()) {
+        dna.icp_summary = v.to_string();
+    }
+    if let Some(arr) = patch.get("banned_terms").and_then(|v| v.as_array()) {
+        dna.banned_terms = arr
+            .iter()
+            .filter_map(|v| v.as_str().map(str::to_string))
+            .collect();
+    }
+    if let Some(arr) = patch.get("competitors").and_then(|v| v.as_array()) {
+        dna.competitors = arr
+            .iter()
+            .filter_map(|v| {
+                let name = v.get("name").and_then(|n| n.as_str()).or_else(|| v.as_str())?;
+                Some(CompetitorRef {
+                    name: name.to_string(),
+                    domain: v
+                        .get("domain")
+                        .and_then(|d| d.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    tier: "direct".into(),
+                })
+            })
+            .collect();
+    }
+    if let Some(arr) = patch.get("verified_claims").and_then(|v| v.as_array()) {
+        dna.verified_claims = arr
+            .iter()
+            .filter_map(|v| {
+                let stmt = v
+                    .get("statement")
+                    .and_then(|s| s.as_str())
+                    .or_else(|| v.as_str())?;
+                Some(VerifiedClaim {
+                    claim_id: Uuid::now_v7(),
+                    statement: stmt.to_string(),
+                    source_url: format!("https://{}/", dna.domain),
+                })
+            })
+            .collect();
+    }
     dna.workspace_id = id;
+    dna.updated_at = Utc::now();
     let ver = state.engine.db.save_brand_dna(&dna)?;
     dna.version = ver;
     Ok(Json(dna))
@@ -368,6 +468,43 @@ async fn lint_copy(
     Ok(Json(evaluate_artifact(&dna, &ch, dispatch, &req.text)))
 }
 
+async fn deslop_copy(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Json(req): Json<LintReq>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let dna = state
+        .engine
+        .db
+        .get_latest_brand_dna(id)?
+        .ok_or_else(|| GtmError::NotFound(format!("brand dna for {id}")))?;
+    let ch = req.channel.unwrap_or_else(|| "seo".into());
+    let mut cleaned = req.text.clone();
+    for (pat, repl) in [
+        ("In today's fast-paced digital landscape,", ""),
+        ("in today's fast-paced", "in modern"),
+        ("delve into", "examine"),
+        ("delve", "dig"),
+        ("supercharge", "speed up"),
+        ("game-changing", "practical"),
+        ("revolutionary", "new"),
+        ("unleash", "run"),
+        ("seamless", "direct"),
+        ("tapestry", "mix"),
+        ("It's not just", "Beyond"),
+    ] {
+        cleaned = cleaned.replace(pat, repl);
+    }
+    let cleaned = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    let dispatch = if ch == "reddit" {
+        DispatchMode::CopyAndOpen
+    } else {
+        DispatchMode::CmsDraftWrite
+    };
+    let gate = evaluate_artifact(&dna, &ch, dispatch, &cleaned);
+    Ok(Json(serde_json::json!({ "cleaned_text": cleaned, "gate": gate })))
+}
+
 async fn triage_decision(
     State(state): State<AppState>,
     Path((id, card_id)): Path<(Uuid, Uuid)>,
@@ -390,9 +527,30 @@ async fn batch_approve(
 async fn update_policy(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
-    Json(mut policy): Json<AutopilotPolicy>,
+    Json(patch): Json<serde_json::Value>,
 ) -> Result<Json<AutopilotPolicy>, ApiError> {
+    let mut policy = state.engine.db.get_policy(id)?;
+    if let Some(lvl) = patch.get("default_level").and_then(|v| v.as_str()) {
+        policy.default_level = match lvl {
+            "L2_Guarded" | "guarded_autopilot" => AutonomyLevel::GuardedAutopilot,
+            "L3_PolicyBounded" | "full_autopilot" => AutonomyLevel::FullAutopilot,
+            _ => AutonomyLevel::CoPilot,
+        };
+    }
+    if let Some(cap) = patch
+        .get("daily_spend_cap_micro_usd")
+        .and_then(|v| v.as_i64())
+    {
+        policy.daily_spend_cap_micro_usd = cap.max(0);
+    }
+    if let Some(grace) = patch.get("grace_buffer_secs").and_then(|v| v.as_u64()) {
+        policy.grace_buffer_secs = grace.clamp(15, 300);
+    }
+    if let Some(shift) = patch.get("max_budget_shift_pct").and_then(|v| v.as_u64()) {
+        policy.max_budget_shift_pct = shift.clamp(5, 20) as u8;
+    }
     policy.workspace_id = id;
+    policy.updated_at = Utc::now();
     Ok(Json(state.engine.update_policy(policy)?))
 }
 
@@ -422,13 +580,13 @@ async fn run_skill(
     Ok(Json(state.engine.run_skill_to_queue(id, &slug)?))
 }
 
-async fn run_flagship(
+async fn run_playbook(
     State(state): State<AppState>,
-    Path(id): Path<Uuid>,
+    Path((id, playbook)): Path<(Uuid, String)>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let cards = state.engine.run_flagship_mission(id)?;
+    let cards = state.engine.run_playbook(id, &playbook)?;
     Ok(Json(serde_json::json!({
-        "mission": "aeo_gap_to_full_funnel_v1",
+        "mission": playbook,
         "cards": cards
     })))
 }
@@ -471,6 +629,14 @@ async fn add_dnc_entry(
         "email": req.email.to_ascii_lowercase(),
         "channel": ch
     })))
+}
+
+async fn delete_dnc_entry(
+    State(state): State<AppState>,
+    Path((id, email)): Path<(Uuid, String)>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    state.engine.db.remove_dnc(id, &email)?;
+    Ok(Json(serde_json::json!({ "removed": email.to_ascii_lowercase() })))
 }
 
 #[derive(Deserialize)]
