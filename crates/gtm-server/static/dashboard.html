@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Marqit | Command Center</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2310110F'/%3E%3Cpath d='M8.5 23V11.5L15.5 19' stroke='%23FBFBF8' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Cpath d='M15.5 19L23.5 10' stroke='%23EB6928' stroke-width='2.6' stroke-linecap='round' fill='none'/%3E%3Cpath d='M23.5 15V23' stroke='%23FBFBF8' stroke-opacity='0.45' stroke-width='2.4' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='23.5' cy='10' r='2.8' fill='%233DDC97'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23111111'/%3E%3Cpath d='M8.5 23V11.5L15.5 19L23.5 10' stroke='%23FFFFFF' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Cpath d='M23.5 15V23' stroke='%23FFFFFF' stroke-opacity='0.42' stroke-width='2.4' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='23.5' cy='10' r='2.6' fill='%237DFFA8'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body data-page="dashboard">
@@ -13,11 +13,10 @@
       <div class="nav-brand-group">
         <a href="/" class="brand-mark" title="Back to Landing Page">
           <svg class="brand-svg" viewBox="0 0 32 32" aria-hidden="true">
-            <rect width="32" height="32" rx="8" fill="#10110F"/>
-            <path d="M8.5 23V11.5L15.5 19" stroke="#FBFBF8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-            <path d="M15.5 19L23.5 10" stroke="#EB6928" stroke-width="2.6" stroke-linecap="round" fill="none"/>
-            <path d="M23.5 15V23" stroke="#FBFBF8" stroke-opacity="0.45" stroke-width="2.4" stroke-linecap="round" fill="none"/>
-            <circle cx="23.5" cy="10" r="2.8" fill="#3DDC97"/>
+            <rect width="32" height="32" rx="8" fill="#111111"/>
+            <path d="M8.5 23V11.5L15.5 19L23.5 10" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+            <path d="M23.5 15V23" stroke="#FFFFFF" stroke-opacity="0.42" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+            <circle cx="23.5" cy="10" r="2.6" fill="#7DFFA8"/>
           </svg>
           <span>Marqit</span>
         </a>
@@ -42,10 +41,10 @@
   <main class="dash-shell">
     <div id="halted-banner" class="halted-banner hidden" role="alert">
       <div>
-        <strong style="color:var(--accent-alert);">KILL SWITCH ACTIVE &middot; AUTOPILOT HALTED</strong>
+        <strong style="color:var(--status-err);">KILL SWITCH ACTIVE &middot; AUTOPILOT HALTED</strong>
         <span style="font-size:13.5px;margin-left:8px;color:var(--ink-primary);">All queued grace buffers were returned safely to Pending Review. Zero external writes can fire.</span>
       </div>
-      <button type="button" id="resume-autopilot-btn" class="btn btn-emerald btn-sm">Resume Autopilot</button>
+      <button type="button" id="resume-autopilot-btn" class="btn btn-ok btn-sm">Resume Autopilot</button>
     </div>
 
     <!-- 6-SURFACE COMMAND CENTER TABS -->
@@ -83,8 +82,8 @@
           </div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" id="run-mission-btn" class="btn btn-coral btn-sm">Run 5-Pillar Mission</button>
-          <button type="button" id="batch-approve-btn" class="btn btn-emerald btn-sm">Batch Approve SHIP (Shift+A)</button>
+          <button type="button" id="run-mission-btn" class="btn btn-ghost btn-sm">Run 5-Pillar Mission</button>
+          <button type="button" id="batch-approve-btn" class="btn btn-dark btn-sm">Batch Approve SHIP (Shift+A)</button>
         </div>
       </div>
 
@@ -202,7 +201,7 @@
               <span>Live Embedded MCP Server (POST /mcp)</span>
               <div style="display:flex;gap:6px;">
                 <button type="button" id="dash-test-mcp-init" class="btn btn-ghost-dark btn-xs">initialize</button>
-                <button type="button" id="dash-test-mcp" class="btn btn-emerald btn-xs">tools/list</button>
+                <button type="button" id="dash-test-mcp" class="btn btn-light btn-xs">tools/list</button>
               </div>
             </div>
             <pre id="dash-mcp-output" class="code-diff" style="margin:0;background:transparent;padding:4px 0;max-height:260px;">Click "tools/list" or "initialize" to inspect the live JSON-RPC 2.0 MCP server exposed by gtm-server.</pre>

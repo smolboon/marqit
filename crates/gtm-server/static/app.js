@@ -10,7 +10,7 @@
     el.appendChild(span);
     if (actionLabel && onAction) {
       const btn = document.createElement("button");
-      btn.className = "btn btn-coral btn-sm";
+      btn.className = "btn btn-light btn-sm";
       btn.textContent = actionLabel;
       btn.onclick = () => { onAction(); el.classList.add("hidden"); };
       el.appendChild(btn);
@@ -725,15 +725,15 @@
           <div style="margin-bottom:12px;">
             <strong style="font-size:13.5px;">Pre-Tested 3-Second Hook Options (Creator Voice Preserved):</strong>
             ${b.hooks.map((h, i) => `
-              <div style="padding:10px 12px;margin-top:8px;border-radius:10px;background:var(--bg-cream);border:1px solid var(--line);font-size:13.5px;">
-                <span class="mono" style="font-size:10.5px;color:var(--accent-coral);">HOOK 0${i + 1}</span>
+              <div style="padding:11px 13px;margin-top:8px;border-radius:12px;background:var(--bg-canvas);border:1px solid var(--line);font-size:13.5px;">
+                <span class="mono" style="font-size:10.5px;color:var(--ink-muted);">HOOK 0${i + 1}</span>
                 <div>"${esc(h)}"</div>
               </div>`).join("")}
           </div>
-          <div class="mono" style="padding:10px 12px;border-radius:10px;background:var(--accent-aeo-tint);color:var(--accent-aeo);font-size:12px;margin-bottom:10px;">
+          <div class="mono" style="padding:10px 12px;border-radius:10px;background:var(--status-ok-bg);color:var(--status-ok);border:1px solid var(--status-ok-border);font-size:12px;margin-bottom:10px;">
             <strong>Escrow Flow:</strong> ${esc(b.escrow)}
           </div>
-          <div style="font-size:12px;color:var(--accent-amber);">
+          <div style="font-size:12px;color:var(--status-warn);">
             <strong>Mandatory Compliance Gate:</strong> Above-the-fold <code>#ad</code> / paid partnership disclosure verified automatically before escrow release.
           </div>`;
         briefModal.classList.remove("hidden");
@@ -845,7 +845,7 @@
       document.getElementById("halted-banner").classList.toggle("hidden", !halted);
       const ksBtn = document.getElementById("kill-switch-btn");
       ksBtn.textContent = halted ? "Resume Autopilot" : "Pause Autopilot";
-      ksBtn.className = halted ? "btn btn-emerald btn-sm" : "btn btn-danger btn-sm";
+      ksBtn.className = halted ? "btn btn-ok btn-sm" : "btn btn-danger btn-sm";
 
       renderQueue();
       renderScoreboard();
@@ -947,15 +947,15 @@
         <textarea id="card-editor" class="textarea-box">${esc(selected.preview_markdown)}</textarea>
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;">
           <div style="display:flex;flex-wrap:wrap;gap:8px;">
-            <button type="button" class="btn btn-emerald" id="btn-approve">Approve &amp; Stage (1)</button>
-            <button type="button" class="btn btn-dark" id="btn-edit-approve">Save Edit &amp; Approve</button>
+            <button type="button" class="btn btn-dark" id="btn-approve">Approve &amp; Stage (1)</button>
+            <button type="button" class="btn btn-ghost" id="btn-edit-approve">Save Edit &amp; Approve</button>
             <button type="button" class="btn btn-ghost" id="btn-snooze">Snooze 48h (H)</button>
-            <button type="button" class="btn btn-ghost" id="btn-reject" style="color:var(--accent-alert);">Reject (2)</button>
-            ${selected.state === "approved_grace_buffer" ? `<button type="button" class="btn btn-coral" id="btn-undo">Undo Grace Buffer (Z)</button>` : ""}
+            <button type="button" class="btn btn-ghost" id="btn-reject" style="color:var(--status-err);">Reject (2)</button>
+            ${selected.state === "approved_grace_buffer" ? `<button type="button" class="btn btn-ghost" id="btn-undo">Undo Grace Buffer (Z)</button>` : ""}
           </div>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-copy-deliverable">Copy Deliverable</button>
         </div>
-        ${selected.receipt_hash ? `<div class="mono" style="margin-top:12px;padding:8px 10px;border-radius:8px;background:var(--accent-aeo-tint);font-size:11.5px;color:var(--accent-aeo);">SHA-256 Receipt Chained: ${esc(selected.receipt_hash)}</div>` : ""}
+        ${selected.receipt_hash ? `<div class="mono" style="margin-top:12px;padding:9px 12px;border-radius:10px;background:var(--status-ok-bg);border:1px solid var(--status-ok-border);font-size:11.5px;color:var(--status-ok);">SHA-256 Receipt Chained: ${esc(selected.receipt_hash)}</div>` : ""}
       `;
 
       const ed = document.getElementById("card-editor");
@@ -1060,7 +1060,7 @@
         </div>`).join("")}</div>`;
 
       document.getElementById("bot-matrix-grid").innerHTML = `
-        <div class="mono" style="font-size:11px;color:var(--accent-aeo);font-weight:600;margin-bottom:6px;">SEARCH &amp; LIVE RETRIEVAL BOTS (${searchBots.length})</div>
+        <div class="mono" style="font-size:11px;color:var(--ink-primary);font-weight:600;margin-bottom:6px;">SEARCH &amp; LIVE RETRIEVAL BOTS (${searchBots.length})</div>
         ${renderBotRows(searchBots)}
         <div class="mono" style="font-size:11px;color:var(--ink-muted);font-weight:600;margin:14px 0 6px;">OPTIONAL MODEL TRAINING CRAWLERS (${trainBots.length})</div>
         ${renderBotRows(trainBots)}
@@ -1162,7 +1162,7 @@
               <span class="badge badge-neutral">${esc(formatLicenseBadge(s.source_attribution))}</span>
             </div>
             <strong style="font-size:15px;">${esc(s.name)}</strong>
-            <div class="mono" style="font-size:11px;color:var(--accent-violet);margin:2px 0 6px;">${esc(s.slug)}</div>
+            <div class="mono" style="font-size:11px;color:var(--ink-muted);margin:2px 0 6px;">${esc(s.slug)}</div>
             <p style="font-size:12.5px;color:var(--ink-secondary);margin:0 0 10px;">${esc(s.routing_desc)}</p>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding-top:10px;border-top:1px solid var(--line);">
@@ -1184,7 +1184,7 @@
             return;
           }
           btn.textContent = "Staged \u2713";
-          btn.className = "btn btn-emerald btn-sm";
+          btn.className = "btn btn-ok btn-sm";
           showToast(`Skill "${slug}" staged in Autopilot Queue.`);
           await loadOverview(state.workspaceId);
           setTimeout(() => {
@@ -1206,19 +1206,19 @@
       document.getElementById("dash-escrow-strip").innerHTML = `
         <div class="escrow-cell">
           <div class="mono" style="font-size:10.5px;color:var(--ink-muted);">BRAND WALLET</div>
-          <strong style="font-family:var(--font-display);font-size:22px;">$${(escSum.brand_wallet_cents / 100).toFixed(0)}</strong>
+          <strong style="font-size:24px;font-weight:500;letter-spacing:-0.03em;">$${(escSum.brand_wallet_cents / 100).toFixed(0)}</strong>
         </div>
         <div class="escrow-cell">
           <div class="mono" style="font-size:10.5px;color:var(--ink-muted);">DEAL ESCROW (LOCKED)</div>
-          <strong style="font-family:var(--font-display);font-size:22px;color:var(--accent-coral);">$${(escSum.deal_escrow_cents / 100).toFixed(0)}</strong>
+          <strong style="font-size:24px;font-weight:500;letter-spacing:-0.03em;">$${(escSum.deal_escrow_cents / 100).toFixed(0)}</strong>
         </div>
         <div class="escrow-cell">
           <div class="mono" style="font-size:10.5px;color:var(--ink-muted);">CREATOR PAYABLE</div>
-          <strong style="font-family:var(--font-display);font-size:22px;">$${(escSum.creator_payable_cents / 100).toFixed(0)}</strong>
+          <strong style="font-size:24px;font-weight:500;letter-spacing:-0.03em;">$${(escSum.creator_payable_cents / 100).toFixed(0)}</strong>
         </div>
-        <div class="escrow-cell" style="background:var(--accent-aeo-tint);border-color:rgba(14,122,77,0.22);">
-          <div class="mono" style="font-size:10.5px;color:var(--accent-aeo);">PLATFORM ESCROW MARKUP</div>
-          <strong style="font-family:var(--font-display);font-size:22px;color:var(--accent-aeo);">$0 (0%)</strong>
+        <div class="escrow-cell" style="background:var(--status-ok-bg);border-color:var(--status-ok-border);">
+          <div class="mono" style="font-size:10.5px;color:var(--status-ok);">PLATFORM ESCROW MARKUP</div>
+          <strong style="font-size:24px;font-weight:500;letter-spacing:-0.03em;color:var(--status-ok);">$0 (0%)</strong>
         </div>
       `;
 
@@ -1235,7 +1235,7 @@
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
             <strong class="mono">$${(c.base_price_cents / 100).toFixed(0)}</strong>
-            <button type="button" class="btn btn-coral btn-sm" data-book-creator="${esc(c.handle)}" data-book-name="${esc(c.display_name)}" data-book-ch="${esc(c.channel)}" data-book-cents="${c.base_price_cents}">Book to 0% Escrow</button>
+            <button type="button" class="btn btn-dark btn-sm" data-book-creator="${esc(c.handle)}" data-book-name="${esc(c.display_name)}" data-book-ch="${esc(c.channel)}" data-book-cents="${c.base_price_cents}">Book to 0% Escrow</button>
           </div>
         </div>
       `).join("");
@@ -1279,12 +1279,12 @@
           </div>
           <strong style="font-size:13px;">3-Second Hooks ($0.67/clip AI Pre-Test):</strong>
           ${(brief.hook_variants_3s || []).map(h => `
-            <div style="padding:10px;margin:8px 0;border-radius:10px;border:1px solid var(--line);background:var(--bg-cream);font-size:13px;">
-              <div class="mono" style="font-size:11px;color:var(--accent-coral);">${esc(h.angle)}</div>
+            <div style="padding:11px 13px;margin:8px 0;border-radius:12px;border:1px solid var(--line);background:var(--bg-canvas);font-size:13px;">
+              <div class="mono" style="font-size:11px;color:var(--ink-muted);">${esc(h.angle)}</div>
               <div>"${esc(h.opening_3s)}"</div>
             </div>
           `).join("")}
-          <div style="font-size:12px;color:var(--accent-amber);margin-top:10px;"><strong>FTC Gate:</strong> ${esc(brief.ftc_disclosure_required)}</div>
+          <div style="font-size:12px;color:var(--status-warn);margin-top:10px;"><strong>FTC Gate:</strong> ${esc(brief.ftc_disclosure_required)}</div>
         `;
       }
     }
@@ -1300,7 +1300,7 @@
             </div>
             <div style="display:flex;gap:8px;align-items:center;">
               <span class="badge ${bp.status === "armed" ? "badge-ship" : "badge-neutral"}">${esc(bp.status)}</span>
-              <button type="button" class="btn btn-sm ${bp.status === "armed" ? "btn-ghost" : "btn-emerald"}" data-bp-slug="${esc(bp.slug)}" data-bp-next="${bp.status === "armed" ? "paused" : "armed"}">${bp.status === "armed" ? "Pause" : "Arm Flow"}</button>
+              <button type="button" class="btn btn-sm ${bp.status === "armed" ? "btn-ghost" : "btn-dark"}" data-bp-slug="${esc(bp.slug)}" data-bp-next="${bp.status === "armed" ? "paused" : "armed"}">${bp.status === "armed" ? "Pause" : "Arm Flow"}</button>
             </div>
           </div>
         </div>
@@ -1455,8 +1455,8 @@
             <div class="meter-track" style="height:6px;"><div class="meter-fill ${data.anti_slop_score >= 85 ? "emerald" : "alert"}" style="width:${data.anti_slop_score}%;"></div></div>
           </div>
         </div>
-        <ul style="margin:0;padding-left:18px;font-size:12.5px;color:var(--accent-alert);">
-          ${(data.issues || []).concat(data.hard_vetoes || []).map(i => `<li>${esc(i)}</li>`).join("") || "<li style='color:var(--accent-aeo);'>Clean copy — zero AI tells or banned terms detected!</li>"}
+        <ul style="margin:0;padding-left:18px;font-size:12.5px;color:var(--status-err);">
+          ${(data.issues || []).concat(data.hard_vetoes || []).map(i => `<li>${esc(i)}</li>`).join("") || "<li style='color:var(--status-ok);'>Clean copy — zero AI tells or banned terms detected!</li>"}
         </ul>`;
     }
     document.getElementById("voice-sandbox-btn")?.addEventListener("click", runVoiceLint);
