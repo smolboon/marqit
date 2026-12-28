@@ -110,6 +110,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/llms-full.txt", get(llms_full_txt))
         .route("/.well-known/ai-business.json", get(ai_business_json))
         .route("/badge/{domain}", get(badge_svg))
+        .route("/beacon.js", get(beacon_js))
         .route("/robots.txt", get(robots_txt))
         .route("/sitemap.xml", get(sitemap_xml))
         .route("/health", get(health))
@@ -122,6 +123,8 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/v1/workspaces/{id}/rescan", post(rescan_workspace))
         .route("/api/v1/workspaces/{id}/export/aeo-kit", get(export_aeo_kit))
         .route("/api/v1/workspaces/{id}/brand-dna", patch(update_brand_dna))
+        .route("/api/v1/workspaces/{id}/seo/optimize", post(seo_optimize_content))
+        .route("/api/v1/workspaces/{id}/aeo/rag-grade", post(aeo_grade_rag))
         .route("/api/v1/workspaces/{id}/lint", post(lint_copy))
         .route("/api/v1/workspaces/{id}/deslop", post(deslop_copy))
         .route("/api/v1/workspaces/{id}/queue/{card_id}/decision", post(triage_decision))
@@ -279,6 +282,21 @@ async fn badge_svg(Path(raw_domain): Path<String>) -> Response {
             (header::CACHE_CONTROL, "public, max-age=300"),
         ],
         svg,
+    )
+        .into_response()
+}
+
+async fn beacon_js(State(state): State<AppState>) -> Response {
+    let base = &state.public_base_url;
+    let body = format!(
+        "(function(){{try{{var s=document.currentScript,w=s&&(new URL(s.src)).searchParams.get('w');if(!w)return;fetch('{base}/api/t/beacon',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{workspace_id:w,event:'pageview',path:location.pathname,referrer:document.referrer||''}})}}).catch(function(){{}});}}catch(_){{}}}})();"
+    );
+    (
+        [
+            (header::CONTENT_TYPE, "application/javascript; charset=utf-8"),
+            (header::CACHE_CONTROL, "public, max-age=300"),
+        ],
+        body,
     )
         .into_response()
 }
@@ -559,6 +577,58 @@ async fn update_brand_dna(
     let ver = state.engine.db.save_brand_dna(&dna)?;
     dna.version = ver;
     Ok(Json(dna))
+}
+
+#[derive(Deserialize)]
+struct SeoOptimizeReq {
+    query: String,
+    draft: Option<String>,
+}
+
+async fn seo_optimize_content(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Json(req): Json<SeoOptimizeReq>,
+) -> Result<Json<gtm_seo::ContentOptimizationReport>, ApiError> {
+    let dna = state
+        .engine
+        .db
+        .get_latest_brand_dna(id)?
+        .ok_or_else(|| GtmError::NotFound(format!("brand dna for {id}")))?;
+    Ok(Json(gtm_seo::optimize_content_for_query(
+        &req.query,
+        req.draft.as_deref().unwrap_or(""),
+        &dna,
+    )))
+}
+
+#[derive(Deserialize)]
+struct RagGradeReq {
+    sections: Option<Vec<(String, String)>>,
+}
+
+async fn aeo_grade_rag(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Json(req): Json<RagGradeReq>,
+) -> Result<Json<gtm_aeo::RagPassageReport>, ApiError> {
+    let dna = state
+        .engine
+        .db
+        .get_latest_brand_dna(id)?
+        .ok_or_else(|| GtmError::NotFound(format!("brand dna for {id}")))?;
+    let sections = req.sections.unwrap_or_else(|| {
+        vec![(
+            format!("What does {} do?", dna.brand_name),
+            format!("{} ({}) — {}", dna.brand_name, dna.domain, dna.one_liner),
+        )]
+    });
+    Ok(Json(gtm_aeo::grade_rag_passages(
+        &dna.domain,
+        &dna.brand_name,
+        &dna.one_liner,
+        &sections,
+    )))
 }
 
 #[derive(Deserialize)]
@@ -1011,8 +1081,8 @@ mod tests {
         assert!(html.contains("Marqit"));
         assert!(html.contains("application/ld+json"));
 
-        // 2. GET /llms.txt, /llms-full.txt, /.well-known/ai-business.json & /badge/marqit.si.svg
-        for uri in ["/llms.txt", "/llms-full.txt", "/.well-known/ai-business.json", "/badge/marqit.si.svg"] {
+        // 2. GET /llms.txt, /llms-full.txt, /.well-known/ai-business.json, /badge/marqit.si.svg & /beacon.js
+        for uri in ["/llms.txt", "/llms-full.txt", "/.well-known/ai-business.json", "/badge/marqit.si.svg", "/beacon.js"] {
             let res = app
                 .clone()
                 .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())

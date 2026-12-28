@@ -65,14 +65,16 @@
       </div>
     </div>
 
-    <!-- 6-SURFACE COMMAND CENTER TABS -->
+    <!-- 8-SURFACE FULL-SUITE COMMAND CENTER TABS (QUEUE + SEO + AEO + GTM + VAULT + SKILLS + CREATORS + OPS) -->
     <div class="dash-tabs" role="tablist" aria-label="Command Center sections">
-      <button type="button" class="dash-tab active" role="tab" aria-selected="true" data-tab="queue">1. Autopilot Queue <span id="tab-queue-count" class="badge badge-coral" style="margin-left:5px;">0</span></button>
-      <button type="button" class="dash-tab" role="tab" aria-selected="false" data-tab="scoreboard">2. Scoreboard &amp; AI Probes</button>
-      <button type="button" class="dash-tab" role="tab" aria-selected="false" data-tab="brand">3. Brand DNA Vault</button>
-      <button type="button" class="dash-tab" role="tab" aria-selected="false" data-tab="skills">4. Playbooks &amp; 48 Skills</button>
-      <button type="button" class="dash-tab" role="tab" aria-selected="false" data-tab="creators">5. Creator Ops &amp; Escrow</button>
-      <button type="button" class="dash-tab" role="tab" aria-selected="false" data-tab="lifecycle">6. Lifecycle, Policy &amp; MCP</button>
+      <button type="button" class="dash-tab active" role="tab" aria-selected="true" data-tab="queue">1. Queue <span id="tab-queue-count" class="badge badge-coral" style="margin-left:5px;">0</span></button>
+      <button type="button" class="dash-tab" role="tab" aria-selected="false" data-tab="seo">2. SEO Suite</button>
+      <button type="button" class="dash-tab" role="tab" aria-selected="false" data-tab="scoreboard">3. AEO Suite</button>
+      <button type="button" class="dash-tab" role="tab" aria-selected="false" data-tab="gtm">4. GTM &amp; CRM</button>
+      <button type="button" class="dash-tab" role="tab" aria-selected="false" data-tab="brand">5. Brand DNA</button>
+      <button type="button" class="dash-tab" role="tab" aria-selected="false" data-tab="skills">6. 48 Skills</button>
+      <button type="button" class="dash-tab" role="tab" aria-selected="false" data-tab="creators">7. Creators</button>
+      <button type="button" class="dash-tab" role="tab" aria-selected="false" data-tab="lifecycle">8. Policy &amp; MCP</button>
     </div>
 
     <!-- TAB 1: LINEAR-SPEED AUTOPILOT TRIAGE QUEUE -->
@@ -122,7 +124,78 @@
       </div>
     </section>
 
-    <!-- TAB 2: UNIFIED GROWTH SCOREBOARD & LIVE AI CITATION PROBES -->
+    <!-- TAB 2: FULL-SUITE SEO OS (DEEP CRAWLER, CWV, CONTENT OPTIMIZER, pSEO FACTORY) -->
+    <section id="panel-seo" class="dash-panel hidden" role="tabpanel">
+      <div class="card-box" style="margin-bottom:18px;">
+        <div class="cell-kicker">
+          <span>Deep Multi-Page BFS Site Crawler, Internal Link Graph &amp; Core Web Vitals</span>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <span id="deep-crawl-badge" class="badge badge-neutral">Not Crawled Yet</span>
+            <button type="button" id="deep-crawl-btn" class="btn btn-dark btn-xs">Run Deep Site Crawl (Up to 16 Pages) &rarr;</button>
+          </div>
+        </div>
+        <div id="deep-crawl-body">
+          <p style="font-size:13px;color:var(--ink-muted);margin:0;">Click <strong>Run Deep Site Crawl</strong> to audit internal links, broken 4xx/5xx URLs, orphan pages, duplicate titles/H1s, missing image alts, and Core Web Vitals across your site.</p>
+        </div>
+      </div>
+
+      <div class="split-2">
+        <div class="card-box">
+          <div class="cell-kicker">
+            <span>Semantic Content, Keyword Intent &amp; Cannibalization Studio</span>
+            <span id="seo-opt-badge" class="badge badge-emerald">Surfer-Grade Gate</span>
+          </div>
+          <form id="seo-opt-form">
+            <div class="field-group">
+              <label class="field-label" for="seo-opt-query">Target Keyword or Buyer Query</label>
+              <input id="seo-opt-query" class="field-input" placeholder="e.g. best email api vs postmark pricing" required />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="seo-opt-draft">Draft Copy / Landing Page Markdown (Optional — leave blank for recommended outline)</label>
+              <textarea id="seo-opt-draft" class="textarea-box" style="min-height:115px;" placeholder="Paste your page or article draft to score entity coverage, heading structure, and keyword cannibalization..."></textarea>
+            </div>
+            <div style="display:flex;justify-content:flex-end;">
+              <button type="submit" id="seo-opt-btn" class="btn btn-dark btn-sm">Analyze &amp; Optimize &rarr;</button>
+            </div>
+          </form>
+          <div id="seo-opt-result" style="margin-top:14px;"></div>
+        </div>
+
+        <div class="card-box">
+          <div class="cell-kicker">
+            <span>Safe Programmatic SEO (pSEO) Batch Factory</span>
+            <span id="pseo-batch-badge" class="badge badge-neutral">5-Gram Anti-Thin &le;30%</span>
+          </div>
+          <p style="font-size:12.5px;color:var(--ink-muted);margin:0 0 12px;">
+            Compile multi-page batches grounded in your Brand DNA and crawled competitors. Every page is validated against a real 5-gram collision gate (&le;30%) and staged into your Queue.
+          </p>
+          <form id="pseo-batch-form">
+            <div class="split-2" style="gap:10px;">
+              <div class="field-group">
+                <label class="field-label" for="pseo-playbook-select">pSEO Playbook</label>
+                <select id="pseo-playbook-select" class="field-input">
+                  <option value="comparison">X vs Y Comparison Pages</option>
+                  <option value="alternatives">Best Alternatives Pages</option>
+                  <option value="integrations">Integration Guides</option>
+                  <option value="local">Local City / Service Pages</option>
+                  <option value="glossary">Category Glossary Hub</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="pseo-targets-input">Targets (Comma-Separated, Optional)</label>
+                <input id="pseo-targets-input" class="field-input" placeholder="e.g. Postmark, SendGrid, Mailgun" />
+              </div>
+            </div>
+            <div style="display:flex;justify-content:flex-end;">
+              <button type="submit" id="pseo-batch-btn" class="btn btn-dark btn-sm">Compile Anti-Thin Batch &rarr;</button>
+            </div>
+          </form>
+          <div id="pseo-batch-result" style="margin-top:14px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: FULL-SUITE AEO OS (SCOREBOARD, X-RAY, RAG GRADER, CITATION REVERSE-ENGINEER & BEACON) -->
     <section id="panel-scoreboard" class="dash-panel hidden" role="tabpanel">
       <div class="kpi-grid" id="scoreboard-kpis"></div>
 
@@ -133,6 +206,7 @@
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <span id="history-delta-badge" class="badge badge-neutral">1 Snapshot Recorded</span>
             <button type="button" id="rescan-now-btn" class="btn btn-ghost btn-xs">Re-Scan Now &orarr;</button>
+            <button type="button" id="run-cycle-btn" class="btn btn-ghost btn-xs">Run Autopilot Digest</button>
             <button type="button" id="copy-ci-action-btn" class="btn btn-ghost btn-xs">Copy GitHub CI Gate</button>
             <button type="button" id="gen-exec-report-btn" class="btn btn-dark btn-xs">Executive Proof PDF &nearr;</button>
           </div>
@@ -154,11 +228,49 @@
         <div id="dash-xray-body"></div>
       </div>
 
+      <!-- CHUNK-LEVEL RAG PASSAGE GRADER & CITATION REVERSE-ENGINEER -->
+      <div class="split-2" style="margin-bottom:18px;">
+        <div class="card-box">
+          <div class="cell-kicker">
+            <span>Chunk-Level RAG Extractability &amp; Answer Capsule Grader</span>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <span id="rag-score-badge" class="badge badge-neutral">Not Graded</span>
+              <button type="button" id="rag-grade-btn" class="btn btn-dark btn-xs">Grade Live RAG Chunks &rarr;</button>
+            </div>
+          </div>
+          <div id="rag-grade-body">
+            <p style="font-size:12.5px;color:var(--ink-muted);margin:0;">Splits your live page into realistic RAG retrieval chunks, flags vague pronoun leads, and generates copy-paste 50-word Answer Capsules.</p>
+          </div>
+        </div>
+
+        <div class="card-box">
+          <div class="cell-kicker">
+            <span>Citation Source Reverse-Engineer &amp; Hallucination Firewall</span>
+            <span id="hallucination-status-badge" class="badge badge-neutral">Awaiting Probe</span>
+          </div>
+          <div id="citations-firewall-body"></div>
+        </div>
+      </div>
+
+      <!-- LIVE 1-LINE AI REFERRAL & BOT ATTRIBUTION BEACON -->
+      <div class="card-box" style="margin-bottom:18px;">
+        <div class="cell-kicker">
+          <span>1-Line AI Referral &amp; Conversion Attribution Beacon (Zero Cookies)</span>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <span id="beacon-visits-badge" class="badge badge-emerald">0 AI Referrals Tracked</span>
+            <button type="button" id="copy-beacon-btn" class="btn btn-ghost btn-xs">Copy 1-Line &lt;script&gt;</button>
+            <button type="button" id="sim-beacon-btn" class="btn btn-dark btn-xs">Test AI Referral Ping</button>
+          </div>
+        </div>
+        <div id="ai-beacon-body"></div>
+      </div>
+
       <!-- LIVE BYOK AI CITATION PROBE RUNNER -->
       <div class="card-box" style="margin-bottom:18px;">
         <div class="cell-kicker">
-          <span>Live Multi-Engine AI Citation Probe (5 Buyer Prompts)</span>
+          <span>Live Multi-Engine AI Citation Probe (5 Core / 15 Full-Funnel Prompts)</span>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <button type="button" id="toggle-prompt-panel-btn" class="btn btn-ghost btn-xs">Show Full 15-Prompt Panel</button>
             <span id="probe-status-badge" class="badge badge-amber">Keyless Mode &middot; Add BYOK Key to Probe</span>
             <button type="button" id="run-live-probe-btn" class="btn btn-dark btn-xs">Run Live Citation Probe ($0 Fee)</button>
           </div>
@@ -181,7 +293,63 @@
       </div>
     </section>
 
-    <!-- TAB 3: EDITABLE BRAND DNA VAULT, COMPETITOR CRAWL & VOICE LEARNING -->
+    <!-- TAB 4: FULL-SUITE GTM OS (SIGNALS RADAR, FULL DNS DELIVERABILITY, SEQUENCES & CRM) -->
+    <section id="panel-gtm" class="dash-panel hidden" role="tabpanel">
+      <div class="kpi-grid" id="gtm-attr-kpis"></div>
+
+      <div class="split-55-45" style="margin-bottom:18px;">
+        <div class="card-box">
+          <div class="cell-kicker">
+            <span>Live Buying-Signal Radar (&ldquo;No Link, No Signal&rdquo; + Qualify First)</span>
+            <span id="signals-count-badge" class="badge badge-neutral">0 Accounts Scanned</span>
+          </div>
+          <p style="font-size:12.5px;color:var(--ink-muted);margin:0 0 10px;">
+            Enter any prospect domain. Marqit verifies live hiring boards, AEO/DNS gaps, and stack signals before enrichment, scores ICP fit, and stages a &lt;65-word proof-backed opener.
+          </p>
+          <form id="signal-scan-form" style="display:flex;gap:8px;margin-bottom:14px;">
+            <label for="signal-url-input" class="sr-only">Prospect company URL</label>
+            <input id="signal-url-input" class="dash-input" type="text" inputmode="url" placeholder="Prospect URL (e.g. posthog.com, cal.com, linear.app)..." required />
+            <button type="submit" id="signal-scan-btn" class="btn btn-dark btn-sm">Scan Signals &rarr;</button>
+          </form>
+          <div id="signal-accounts-list"></div>
+        </div>
+
+        <div class="card-box">
+          <div class="cell-kicker">
+            <span>Enterprise DNS Auth &amp; Cold Deliverability Suite</span>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <span id="full-deliv-badge" class="badge badge-neutral">Not Checked</span>
+              <button type="button" id="full-deliv-btn" class="btn btn-dark btn-xs">Run Full DNS Auth Audit &rarr;</button>
+            </div>
+          </div>
+          <div id="full-deliv-body">
+            <p style="font-size:12.5px;color:var(--ink-muted);margin:0;">Audits live SPF, DMARC policy, 8 common DKIM selectors, MX mail provider, BIMI, safe daily inbox caps, and exact DNS TXT remediation records.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="card-box">
+        <div class="cell-kicker">
+          <span>Lightweight GTM Pipeline CRM &amp; Multi-Touch Attribution</span>
+          <span id="crm-pipeline-badge" class="badge badge-emerald">$0 Open Pipeline</span>
+        </div>
+        <form id="crm-deal-form" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+          <input id="crm-company-input" class="dash-input" placeholder="Company name (e.g. Acme Corp)" style="flex:1;min-width:160px;" required />
+          <input id="crm-value-input" class="dash-input" type="number" min="0" step="100" placeholder="Deal value ($)" style="width:140px;" required />
+          <select id="crm-source-select" class="dash-select" style="max-width:210px;">
+            <option value="Perplexity / ChatGPT Citation">Perplexity / ChatGPT Citation</option>
+            <option value="X-vs-Y Comparison Page (SEO)">X-vs-Y Comparison Page (SEO)</option>
+            <option value="Signal-Backed Outbound">Signal-Backed Outbound</option>
+            <option value="Creator Teardown (0% Fee)">Creator Teardown (0% Fee)</option>
+            <option value="Lifecycle Email Flow">Lifecycle Email Flow</option>
+          </select>
+          <button type="submit" class="btn btn-dark btn-sm">Add Pipeline Deal &rarr;</button>
+        </form>
+        <div id="crm-deals-list"></div>
+      </div>
+    </section>
+
+    <!-- TAB 5: EDITABLE BRAND DNA VAULT, COMPETITOR CRAWL & VOICE LEARNING -->
     <section id="panel-brand" class="dash-panel hidden" role="tabpanel">
       <div class="split-55-45">
         <div>

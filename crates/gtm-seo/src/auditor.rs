@@ -509,3 +509,139 @@ pub fn capitalize_brand(domain: &str) -> String {
         None => "Brand".into(),
     }
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ContentEntityCoverage {
+    pub term: String,
+    pub covered: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ContentOptimizationReport {
+    pub query: String,
+    pub search_intent: String,
+    pub optimization_score: u8,
+    pub word_count: usize,
+    pub entity_coverage_pct: u8,
+    pub entities: Vec<ContentEntityCoverage>,
+    pub missing_entities: Vec<String>,
+}
+
+pub fn optimize_content_for_query(
+    query: &str,
+    draft: &str,
+    dna: &BrandDna,
+) -> ContentOptimizationReport {
+    let q_lower = query.to_ascii_lowercase();
+    let search_intent = if q_lower.contains("vs")
+        || q_lower.contains("alternative")
+        || q_lower.contains("compare")
+        || q_lower.contains("best")
+    {
+        "Commercial Investigation"
+    } else if q_lower.contains("price")
+        || q_lower.contains("pricing")
+        || q_lower.contains("buy")
+        || q_lower.contains("demo")
+    {
+        "Transactional"
+    } else if q_lower.contains("how") || q_lower.contains("what") || q_lower.contains("guide") {
+        "Informational"
+    } else {
+        "Navigational / Category"
+    };
+
+    let mut targets: Vec<String> = Vec::new();
+    for raw in format!("{} {} {}", query, dna.brand_name, dna.category)
+        .to_ascii_lowercase()
+        .split(|c: char| !c.is_ascii_alphanumeric() && c != '-')
+    {
+        if raw.len() >= 4 && !targets.iter().any(|t| t == raw) {
+            targets.push(raw.to_string());
+        }
+    }
+    for extra in ["pricing", "comparison", "proof", "setup", "faq"] {
+        if !targets.iter().any(|t| t == extra) {
+            targets.push(extra.to_string());
+        }
+    }
+    targets.truncate(12);
+
+    let draft_lower = draft.to_ascii_lowercase();
+    let word_count = draft.split_whitespace().count();
+    let entities: Vec<ContentEntityCoverage> = targets
+        .into_iter()
+        .map(|term| {
+            let covered = draft_lower.contains(&term);
+            ContentEntityCoverage { term, covered }
+        })
+        .collect();
+    let covered_count = entities.iter().filter(|e| e.covered).count();
+    let entity_coverage_pct = if entities.is_empty() {
+        0
+    } else {
+        ((covered_count * 100) / entities.len()) as u8
+    };
+    let missing_entities: Vec<String> = entities
+        .iter()
+        .filter(|e| !e.covered)
+        .map(|e| e.term.clone())
+        .collect();
+
+    let mut score = ((u16::from(entity_coverage_pct) * 60) / 100) as u8;
+    if word_count >= 300 {
+        score = score.saturating_add(25);
+    } else if word_count >= 120 {
+        score = score.saturating_add(14);
+    }
+    if draft.contains("## ") {
+        score = score.saturating_add(15);
+    }
+    score = score.clamp(10, 100);
+
+    ContentOptimizationReport {
+        query: query.trim().to_string(),
+        search_intent: search_intent.to_string(),
+        optimization_score: score,
+        word_count,
+        entity_coverage_pct,
+        entities,
+        missing_entities,
+    }
+}
+
+#[cfg(test)]
+mod optimizer_tests {
+    use super::*;
+
+    #[test]
+    fn content_optimizer_classifies_intent_and_scores_entities() {
+        let dna = BrandDna {
+            workspace_id: Uuid::new_v4(),
+            version: 1,
+            brand_name: "Marqit".into(),
+            domain: "marqit.si".into(),
+            one_liner: "Full-suite SEO, AEO & GTM platform at 0% markup".into(),
+            category: "Growth Platform".into(),
+            business_model: BusinessModel::Saas,
+            visual_tokens: Default::default(),
+            icp_summary: "Founders and marketing leads".into(),
+            value_props: vec![],
+            voice_attributes: vec![],
+            banned_terms: vec![],
+            competitors: vec![],
+            detected_stack: vec![],
+            verified_claims: vec![],
+            docs_ready: 5,
+            updated_at: Utc::now(),
+        };
+        let rep = optimize_content_for_query(
+            "Marqit vs legacy SEO suites",
+            "## Comparison\nMarqit delivers verified pricing, comparison tables, proof, fast setup, and FAQ schema.",
+            &dna,
+        );
+        assert_eq!(rep.search_intent, "Commercial Investigation");
+        assert!(rep.entity_coverage_pct >= 50);
+        assert!(rep.optimization_score >= 45);
+    }
+}

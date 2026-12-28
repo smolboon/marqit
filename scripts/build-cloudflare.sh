@@ -10,7 +10,10 @@ WORKER_DIR="$OUT_V1/workers/default"
 ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-5ad28553eb3d998f382f139d2a7a6bc9}"
 KV_ID="${MARQIT_KV_ID:-06070fe6fa9a4a9792584878033cd98b}"
 
-# 1. Verify Worker syntax before packaging
+# 1. Verify Worker & Suite ESM module syntax before packaging
+node --check "$ROOT/cloudflare/seo-suite.js"
+node --check "$ROOT/cloudflare/aeo-suite.js"
+node --check "$ROOT/cloudflare/gtm-suite.js"
 node --check "$ROOT/cloudflare/worker.js"
 
 # 2. Export fresh unified static assets from Rust server static sources
@@ -21,6 +24,9 @@ rm -rf "$OUT_V1"
 mkdir -p "$WORKER_DIR/bundle" "$WORKER_DIR/assets"
 
 cp "$ROOT/cloudflare/worker.js" "$WORKER_DIR/bundle/index.js"
+cp "$ROOT/cloudflare/seo-suite.js" "$WORKER_DIR/bundle/seo-suite.js"
+cp "$ROOT/cloudflare/aeo-suite.js" "$WORKER_DIR/bundle/aeo-suite.js"
+cp "$ROOT/cloudflare/gtm-suite.js" "$WORKER_DIR/bundle/gtm-suite.js"
 cp -R "$ROOT/deploy/marqit-static/." "$WORKER_DIR/assets/"
 rm -f "$WORKER_DIR/assets/.htaccess"
 cat > "$WORKER_DIR/assets/.assetsignore" <<'EOF'
@@ -53,6 +59,7 @@ cat > "$WORKER_DIR/worker.config.json" <<EOF
       "/report/*",
       "/og/*",
       "/badge/*",
+      "/beacon.js",
       "/mcp",
       "/health",
       "/llms.txt",
@@ -72,7 +79,10 @@ cat > "$WORKER_DIR/worker.config.json" <<EOF
     "type": "complete",
     "mainModule": "index.js",
     "modules": {
-      "index.js": { "type": "esm" }
+      "index.js": { "type": "esm" },
+      "seo-suite.js": { "type": "esm" },
+      "aeo-suite.js": { "type": "esm" },
+      "gtm-suite.js": { "type": "esm" }
     }
   }
 }

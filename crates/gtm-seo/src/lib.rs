@@ -3,8 +3,8 @@ pub mod fetcher;
 pub mod pseo;
 
 pub use auditor::{
-    ConcretePatch, SeoAuditReport, SeoFinding, Severity, audit_site_snapshot,
-    extract_brand_dna_from_snapshot,
+    ConcretePatch, ContentEntityCoverage, ContentOptimizationReport, SeoAuditReport, SeoFinding,
+    Severity, audit_site_snapshot, extract_brand_dna_from_snapshot, optimize_content_for_query,
 };
 pub use fetcher::crawl_site;
 pub use pseo::{

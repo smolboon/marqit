@@ -528,6 +528,97 @@ pub fn audit_aeo(dna: &BrandDna, snap: &SiteSnapshot) -> AeoAuditReport {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RagChunkGrade {
+    pub chunk_index: usize,
+    pub heading: String,
+    pub word_count: usize,
+    pub extractability_score: u8,
+    pub entity_bound: bool,
+    pub vague_pronoun_start: bool,
+    pub suggested_capsule: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RagPassageReport {
+    pub domain: String,
+    pub avg_extractability_score: u8,
+    pub citation_ready_chunks: usize,
+    pub total_chunks: usize,
+    pub chunks: Vec<RagChunkGrade>,
+}
+
+pub fn grade_rag_passages(
+    domain: &str,
+    brand_name: &str,
+    one_liner: &str,
+    sections: &[(String, String)],
+) -> RagPassageReport {
+    let brand_lower = brand_name.to_ascii_lowercase();
+    let mut chunks = Vec::new();
+    for (idx, (heading, body)) in sections.iter().take(8).enumerate() {
+        let words: Vec<&str> = body.split_whitespace().collect();
+        let word_count = words.len();
+        let first = words
+            .first()
+            .map(|w| w.to_ascii_lowercase())
+            .unwrap_or_default();
+        let vague_pronoun_start = matches!(first.as_str(), "it" | "this" | "that" | "they" | "here");
+        let entity_bound = body.to_ascii_lowercase().contains(&brand_lower)
+            || heading.to_ascii_lowercase().contains(&brand_lower);
+        let has_metrics = body.chars().any(|c| c.is_ascii_digit());
+
+        let mut score: u8 = 48;
+        if !vague_pronoun_start {
+            score = score.saturating_add(16);
+        }
+        if entity_bound {
+            score = score.saturating_add(18);
+        }
+        if has_metrics {
+            score = score.saturating_add(10);
+        }
+        if (35..=220).contains(&word_count) {
+            score = score.saturating_add(8);
+        }
+        score = score.clamp(20, 100);
+
+        chunks.push(RagChunkGrade {
+            chunk_index: idx + 1,
+            heading: heading.clone(),
+            word_count,
+            extractability_score: score,
+            entity_bound,
+            vague_pronoun_start,
+            suggested_capsule: format!(
+                "**{}?** {} ({}) delivers {} — verified at https://{}/.",
+                heading.trim_end_matches('?'),
+                brand_name,
+                domain,
+                one_liner,
+                domain
+            ),
+        });
+    }
+
+    let total_chunks = chunks.len();
+    let citation_ready_chunks = chunks.iter().filter(|c| c.extractability_score >= 80).count();
+    let avg_extractability_score = if total_chunks == 0 {
+        0
+    } else {
+        (chunks.iter().map(|c| usize::from(c.extractability_score)).sum::<usize>() / total_chunks)
+            as u8
+    };
+
+    RagPassageReport {
+        domain: domain.to_string(),
+        avg_extractability_score,
+        citation_ready_chunks,
+        total_chunks,
+        chunks,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -564,5 +655,27 @@ mod tests {
         let gap = compute_ai_visibility_gap(10, 8, 0.05, true).expect("gap");
         // 0.8*60 (48) + (0.15/0.20)*25 (18.75) + 15 = 81.75
         assert!((gap - 81.75).abs() < 0.01);
+    }
+
+    #[test]
+    fn rag_passage_grader_penalizes_vague_pronouns_and_rewards_entity_binding() {
+        let rep = grade_rag_passages(
+            "marqit.si",
+            "Marqit",
+            "0%-markup SEO, AEO & GTM automation",
+            &[
+                (
+                    "How Marqit works".into(),
+                    "Marqit audits 14 AI crawlers in 4 seconds and stages merge-ready patches at 0% markup.".into(),
+                ),
+                (
+                    "More details".into(),
+                    "It works really well for teams everywhere.".into(),
+                ),
+            ],
+        );
+        assert_eq!(rep.total_chunks, 2);
+        assert!(rep.chunks[0].extractability_score > rep.chunks[1].extractability_score);
+        assert!(rep.chunks[1].vague_pronoun_start);
     }
 }

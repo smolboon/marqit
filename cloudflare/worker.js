@@ -9,6 +9,25 @@
 // - Bring-Your-Own-Creator (BYOC) scorer, shareable public /brief/<token> pages, full FTC-gated 0% escrow FSM
 // - Shareable public /audit/<domain> teardown pages + downloadable AEO Fix Kit + Streamable HTTP MCP (POST /mcp)
 
+import {
+  runDeepSiteCrawl,
+  optimizeContentForQuery,
+  compilePseoBatch,
+} from "./seo-suite.js";
+import {
+  gradeRagPassages,
+  compileFullAeoPromptPanel,
+  reverseEngineerCitations,
+  detectHallucinationDrift,
+  detectAiReferrer,
+  renderAiBeaconScript,
+} from "./aeo-suite.js";
+import {
+  runFullDeliverabilityAudit,
+  scanAccountSignalsLive,
+  computeAttributionSummary,
+} from "./gtm-suite.js";
+
 const PUBLIC_BASE_URL = "https://marqit.si";
 
 const AI_BOTS = [
@@ -1930,6 +1949,21 @@ async function runInstantAudit(env, session, rawUrl, opts = {}) {
       events: ["client_review", "rescan_delta", "ftc_verified"],
       last_delivery: null,
     },
+    deep_crawl: prevWs.deep_crawl || null,
+    rag_report: prevWs.rag_report || null,
+    deliverability_audit: prevWs.deliverability_audit || null,
+    pseo_batches: prevWs.pseo_batches || [],
+    crm_accounts: prevWs.crm_accounts || [],
+    crm_deals: prevWs.crm_deals || [],
+    ai_beacon: prevWs.ai_beacon || {
+      total_ai_visits: 0,
+      total_pageviews: 0,
+      conversions: 0,
+      attributed_usd: 0,
+      by_engine: {},
+      recent_events: [],
+    },
+    autopilot_runs: prevWs.autopilot_runs || [],
     escrow_summary: prevWs.escrow_summary || {
       brand_wallet_cents: 500000,
       deal_escrow_cents: 0,
@@ -2892,6 +2926,41 @@ async function handleMcp(env, session, request) {
             description: "Run a live side-by-side AI search & Agentic Readiness battle between two domains and return the 3 highest-impact moves to win.",
             inputSchema: { type: "object", properties: { your_url: { type: "string" }, competitor_url: { type: "string" } }, required: ["your_url", "competitor_url"] },
           },
+          {
+            name: "seo.deep_site_crawl",
+            description: "Run a multi-page BFS technical SEO crawl (broken links, orphans, duplicate titles/H1s, link graph, CWV telemetry).",
+            inputSchema: { type: "object", properties: { url: { type: "string" }, max_pages: { type: "number" } }, required: ["url"] },
+          },
+          {
+            name: "seo.optimize_content",
+            description: "Score a draft against buyer search intent, semantic entities, heading structure, and keyword cannibalization.",
+            inputSchema: { type: "object", properties: { workspace_id: { type: "string" }, query: { type: "string" }, draft: { type: "string" } }, required: ["workspace_id", "query"] },
+          },
+          {
+            name: "seo.compile_pseo_batch",
+            description: "Compile a safe anti-thin programmatic SEO batch (comparison, alternatives, integrations, local, glossary) gated by 5-gram overlap.",
+            inputSchema: { type: "object", properties: { workspace_id: { type: "string" }, playbook: { type: "string" }, targets: { type: "array", items: { type: "string" } } }, required: ["workspace_id"] },
+          },
+          {
+            name: "aeo.grade_rag_passages",
+            description: "Split a live URL into RAG retrieval chunks, score citation extractability, and generate 45-60w Answer Capsules.",
+            inputSchema: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+          },
+          {
+            name: "aeo.reverse_engineer_citations",
+            description: "Classify AI answer citation sources (Owned, Competitor, Reddit, YouTube, G2) and generate cross-suite hijack plays.",
+            inputSchema: { type: "object", properties: { workspace_id: { type: "string" } }, required: ["workspace_id"] },
+          },
+          {
+            name: "gtm.full_deliverability_audit",
+            description: "Audit live SPF, DMARC, 8 DKIM selectors, MX provider, BIMI, and safe cold send caps for a sending domain.",
+            inputSchema: { type: "object", properties: { domain: { type: "string" } }, required: ["domain"] },
+          },
+          {
+            name: "gtm.scan_account_signals",
+            description: "Qualify a target company before enrichment: detect ATS hiring boards, AEO/DNS gaps, stack, ICP score, and draft a <65w proof opener.",
+            inputSchema: { type: "object", properties: { workspace_id: { type: "string" }, url: { type: "string" } }, required: ["url"] },
+          },
         ],
       },
     });
@@ -2941,6 +3010,32 @@ async function handleMcp(env, session, request) {
         };
       } else if (toolName === "gtm.compare_domains") {
         data = await runHeadToHeadCompare(args.your_url, args.competitor_url);
+      } else if (toolName === "seo.deep_site_crawl") {
+        data = await runDeepSiteCrawl(args.url, normalizeAndCheckUrl, args.max_pages || 12);
+      } else if (toolName === "seo.optimize_content") {
+        const ws = await loadSessionWorkspace(env, session, args.workspace_id);
+        if (!ws) throw new Error("workspace not found");
+        data = optimizeContentForQuery(args.query, args.draft || "", ws.brand_dna, ws.deep_crawl);
+      } else if (toolName === "seo.compile_pseo_batch") {
+        const ws = await loadSessionWorkspace(env, session, args.workspace_id);
+        if (!ws) throw new Error("workspace not found");
+        data = compilePseoBatch(ws.brand_dna, args.playbook || "comparison", args.targets || [], (a, b) => compute5GramOverlapPct([a, b]));
+      } else if (toolName === "aeo.grade_rag_passages") {
+        const chk = normalizeAndCheckUrl(args.url);
+        if (chk.error) throw new Error(chk.error);
+        const r = await fetch(chk.url, { headers: { "User-Agent": "Marqit-RAG-Grader/2.0" }, signal: AbortSignal.timeout(4000) });
+        const html = r.ok ? (await r.text()).slice(0, 180000) : "";
+        const meta = parseHtmlMetadata(html, chk.domain, chk.origin);
+        data = gradeRagPassages(html, chk.domain, meta.brandName, meta.description || meta.h1 || "");
+      } else if (toolName === "aeo.reverse_engineer_citations") {
+        const ws = await loadSessionWorkspace(env, session, args.workspace_id);
+        if (!ws) throw new Error("workspace not found");
+        data = reverseEngineerCitations(ws.latest_audit?.aeo?.live_probe_results || [], ws.brand_dna);
+      } else if (toolName === "gtm.full_deliverability_audit") {
+        data = await runFullDeliverabilityAudit(args.domain);
+      } else if (toolName === "gtm.scan_account_signals") {
+        const ws = args.workspace_id ? await loadSessionWorkspace(env, session, args.workspace_id) : null;
+        data = await scanAccountSignalsLive(args.url, ws?.brand_dna || {}, normalizeAndCheckUrl, parseHtmlMetadata);
       } else {
         throw new Error(`unknown or write-restricted MCP tool: ${toolName}`);
       }
@@ -3006,6 +3101,64 @@ export default {
     }
     if (method === "GET" && pathname === "/sitemap.xml") {
       return textRes(sitemapXmlBody(), "application/xml; charset=utf-8");
+    }
+    if (method === "GET" && pathname === "/beacon.js") {
+      return new Response(renderAiBeaconScript(PUBLIC_BASE_URL), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/javascript; charset=utf-8",
+          "Cache-Control": "public, max-age=300",
+          "Access-Control-Allow-Origin": "*",
+        },
+      });
+    }
+    if (method === "OPTIONS" && pathname === "/api/t/beacon") {
+      return new Response(null, {
+        status: 204,
+        headers: {
+          "Access-Control-Allow-Origin": "*",
+          "Access-Control-Allow-Methods": "POST, OPTIONS",
+          "Access-Control-Allow-Headers": "Content-Type",
+        },
+      });
+    }
+    if (method === "POST" && pathname === "/api/t/beacon") {
+      const cors = { "Access-Control-Allow-Origin": "*", "Content-Type": "application/json; charset=utf-8" };
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return new Response(JSON.stringify({ ok: false }), { status: 400, headers: cors });
+      }
+      const wsId = String(body.workspace_id || "").trim();
+      const ws = wsId ? await kvGetJson(env, `ws:${wsId}`) : null;
+      if (!ws) return new Response(JSON.stringify({ ok: false, error: "workspace_not_found" }), { status: 404, headers: cors });
+      const engine = detectAiReferrer(body.referrer || "");
+      const beacon = ws.ai_beacon || { total_ai_visits: 0, total_pageviews: 0, conversions: 0, attributed_usd: 0, by_engine: {}, recent_events: [] };
+      beacon.total_pageviews = (beacon.total_pageviews || 0) + 1;
+      if (engine) {
+        beacon.total_ai_visits = (beacon.total_ai_visits || 0) + 1;
+        beacon.by_engine = beacon.by_engine || {};
+        beacon.by_engine[engine] = (beacon.by_engine[engine] || 0) + 1;
+      }
+      const valUsd = Math.max(0, Number(body.value_usd || 0));
+      if (body.event && body.event !== "pageview") {
+        beacon.conversions = (beacon.conversions || 0) + 1;
+        beacon.attributed_usd = (beacon.attributed_usd || 0) + valUsd;
+      }
+      beacon.recent_events = [
+        {
+          event: String(body.event || "pageview").slice(0, 32),
+          path: String(body.path || "/").slice(0, 120),
+          ai_engine: engine || "Direct / Search",
+          value_usd: valUsd,
+          at: new Date().toISOString(),
+        },
+        ...(beacon.recent_events || []),
+      ].slice(0, 20);
+      ws.ai_beacon = beacon;
+      await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+      return new Response(JSON.stringify({ ok: true, ai_engine: engine, total_ai_visits: beacon.total_ai_visits }), { status: 200, headers: cors });
     }
 
     // Embeddable Live AI-Readiness Verification Shield: GET /badge/<domain>.svg
@@ -3270,15 +3423,18 @@ export default {
       return respond(jsonRes(SKILL_CATALOG));
     }
 
-    // Workspace Overview
+    // Workspace Overview (includes computed multi-touch attribution & full 15-prompt AEO panel)
     const wsOverviewM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/overview$/);
     if (method === "GET" && wsOverviewM) {
       const ws = await loadSessionWorkspace(env, session, wsOverviewM[1]);
       if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
-      // Normalize DNC entries to objects
       ws.dnc = (ws.dnc || []).map((d) =>
         typeof d === "string" ? { email: d, channel: "email", reason: "manual", added_at: ws.brand_dna?.updated_at } : d
       );
+      ws.attribution = computeAttributionSummary(ws);
+      ws.full_aeo_prompts = compileFullAeoPromptPanel(ws.brand_dna);
+      ws.citations_analysis = reverseEngineerCitations(ws.latest_audit?.aeo?.live_probe_results || [], ws.brand_dna);
+      ws.hallucination_firewall = detectHallucinationDrift(ws.latest_audit?.aeo?.live_probe_results || [], ws.brand_dna, ws.latest_audit);
       return respond(jsonRes(ws));
     }
 
@@ -3939,7 +4095,289 @@ export default {
       return respond(jsonRes({ deal, escrow_summary: ws.escrow_summary }));
     }
 
+    // ==================== FULL-SUITE SEO ENDPOINTS ====================
+    // Deep Multi-Page BFS Site Crawler & Link Graph + CWV
+    const wsDeepCrawlM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/seo\/deep-crawl$/);
+    if (method === "POST" && wsDeepCrawlM) {
+      const ws = await loadSessionWorkspace(env, session, wsDeepCrawlM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const body = await request.json().catch(() => ({}));
+      const targetUrl = body.url || `https://${ws.brand_dna.domain}/`;
+      try {
+        const report = await runDeepSiteCrawl(targetUrl, normalizeAndCheckUrl, body.max_pages || 16);
+        ws.deep_crawl = report;
+        await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+        return respond(jsonRes(report));
+      } catch (err) {
+        return respond(jsonRes({ error: err.message }, 400));
+      }
+    }
+
+    // Semantic Content, Keyword Intent & Cannibalization Optimizer
+    const wsSeoOptM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/seo\/optimize$/);
+    if (method === "POST" && wsSeoOptM) {
+      const ws = await loadSessionWorkspace(env, session, wsSeoOptM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const body = await request.json().catch(() => ({}));
+      try {
+        const result = optimizeContentForQuery(body.query, body.draft || "", ws.brand_dna, ws.deep_crawl);
+        return respond(jsonRes(result));
+      } catch (err) {
+        return respond(jsonRes({ error: err.message }, 400));
+      }
+    }
+
+    // Safe Programmatic SEO (pSEO) Batch Factory (5-Gram Anti-Thin Gate Enforced)
+    const wsPseoBatchM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/seo\/pseo\/batch$/);
+    if (method === "POST" && wsPseoBatchM) {
+      const ws = await loadSessionWorkspace(env, session, wsPseoBatchM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const body = await request.json().catch(() => ({}));
+      const targets = Array.isArray(body.targets)
+        ? body.targets
+        : String(body.targets || "").split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
+      const batch = compilePseoBatch(ws.brand_dna, body.playbook || "comparison", targets, (a, b) => compute5GramOverlapPct([a, b]));
+      ws.pseo_batches = [batch, ...(ws.pseo_batches || [])].slice(0, 6);
+      if (ws.latest_audit) {
+        ws.latest_audit.pseo = {
+          total_pages: batch.total_pages,
+          indexable_pages: batch.indexable_pages,
+          max_category_ngram_overlap_pct: batch.max_category_ngram_overlap_pct,
+          status: "scored",
+        };
+      }
+      // Stage top batch summary into Autopilot Queue for human approval
+      const previewMd = batch.pages.slice(0, 2).map((p) => p.markdown).join("\n\n---\n\n");
+      const ev = evaluateArtifact(ws.brand_dna, "seo", "cms_draft_write", previewMd);
+      const digest = await sha256Hex(previewMd);
+      const card = {
+        id: crypto.randomUUID(),
+        workspace_id: ws.workspace_id,
+        skill_slug: "pseo-batch-factory",
+        pillar: "seo",
+        channel: "seo",
+        title: `pSEO Batch (${batch.playbook}): ${batch.indexable_pages}/${batch.total_pages} Indexable Pages`,
+        summary: `Compiled ${batch.total_pages} programmatic pages gated at ${batch.max_category_ngram_overlap_pct}% max 5-gram overlap.`,
+        dispatch_mode: "cms_draft_write",
+        state: ev.verdict === "BLOCK" ? "blocked_by_gate" : "pending_review",
+        verdict: ev.verdict,
+        brand_voice_score: ev.voice_score,
+        anti_slop_score: ev.anti_slop_score,
+        artifact_sha256: digest,
+        preview_payload: {
+          body: previewMd,
+          artifact_type: "pseo_batch_markdown",
+          gate_issues: ev.issues,
+          gate_matches: ev.matches,
+          hard_vetoes: ev.hard_vetoes,
+        },
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      ws.action_cards = [card, ...(ws.action_cards || [])];
+      await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+      return respond(jsonRes({ batch, staged_card_id: card.id }));
+    }
+
+    // ==================== FULL-SUITE AEO ENDPOINTS ====================
+    // Chunk-Level RAG Passage Extractability Grader + Answer Capsule Rewriter
+    const wsRagGradeM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/aeo\/rag-grade$/);
+    if (method === "POST" && wsRagGradeM) {
+      const ws = await loadSessionWorkspace(env, session, wsRagGradeM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const body = await request.json().catch(() => ({}));
+      const rawTarget = body.url || `https://${ws.brand_dna.domain}/`;
+      const chk = normalizeAndCheckUrl(rawTarget);
+      if (chk.error) return respond(jsonRes({ error: chk.error }, 400));
+      let html = "";
+      try {
+        const r = await fetch(chk.url, { headers: { "User-Agent": "Marqit-RAG-Grader/2.0 (+https://marqit.si)" }, signal: AbortSignal.timeout(4200) });
+        if (r.ok) html = (await r.text()).slice(0, 180000);
+      } catch {
+        html = "";
+      }
+      const report = gradeRagPassages(html, chk.domain, ws.brand_dna.brand_name, ws.brand_dna.one_liner);
+      ws.rag_report = report;
+      await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+      return respond(jsonRes(report));
+    }
+
+    // Citation Source Reverse-Engineer -> Auto-Stage Cross-Suite Counter-Play into Queue
+    const wsCitStageM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/aeo\/citations\/stage-play$/);
+    if (method === "POST" && wsCitStageM) {
+      const ws = await loadSessionWorkspace(env, session, wsCitStageM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const body = await request.json().catch(() => ({}));
+      const srcUrl = String(body.url || "").trim();
+      const srcClass = String(body.source_class || "External Source");
+      const playType = String(body.play_type || "comparison_and_pr");
+      const isCommunity = playType === "manual_community_reply";
+      const channel = isCommunity ? "reddit" : playType === "byoc_creator_brief" ? "ugc" : "seo";
+      const mode = isCommunity ? "copy_and_open" : "cms_draft_write";
+      const draftBody = isCommunity
+        ? `Target Thread: ${srcUrl}\nMode: Manual Copy & Open (zero autoposting bots)\n\nFull disclosure: I'm part of the team behind ${ws.brand_dna.brand_name} (${ws.brand_dna.domain}). Saw this thread come up in AI search citations around ${ws.brand_dna.category}. Happy to share concrete benchmarks or trade-offs if helpful — our approach focuses on ${ws.brand_dna.one_liner}.`
+        : `# Citation Hijack Counter-Play (${srcClass})\n- Source Currently Cited by AI: ${srcUrl}\n- Recommended Move: ${body.action_title || "Publish grounded counter-evidence and pitch update"}\n\n## Verified Facts to Highlight\n- Brand: ${ws.brand_dna.brand_name} (${ws.brand_dna.domain})\n- Core Value: ${ws.brand_dna.one_liner}\n- Next Step: Ship updated comparison section + /llms-full.txt entry and re-probe in 7 days.`;
+      const ev = evaluateArtifact(ws.brand_dna, channel, mode, draftBody);
+      const digest = await sha256Hex(draftBody);
+      const card = {
+        id: crypto.randomUUID(),
+        workspace_id: ws.workspace_id,
+        skill_slug: "aeo-citation-hijack",
+        pillar: isCommunity ? "community" : playType === "byoc_creator_brief" ? "ugc" : "aeo",
+        channel,
+        title: `Citation Play (${srcClass}): ${String(body.action_title || srcUrl).slice(0, 64)}`,
+        summary: `Cross-suite counter-play triggered from AI citation source ${srcUrl}.`,
+        dispatch_mode: mode,
+        state: "pending_review",
+        verdict: ev.verdict,
+        brand_voice_score: ev.voice_score,
+        anti_slop_score: ev.anti_slop_score,
+        artifact_sha256: digest,
+        preview_payload: { body: draftBody, source_url: srcUrl, gate_issues: ev.issues, gate_matches: ev.matches, hard_vetoes: ev.hard_vetoes },
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      ws.action_cards = [card, ...(ws.action_cards || [])];
+      await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+      return respond(jsonRes({ ok: true, card }));
+    }
+
+    // ==================== FULL-SUITE GTM ENDPOINTS ====================
+    // Full Enterprise DNS Auth & Deliverability Suite (SPF + DKIM + DMARC + MX + BIMI)
+    const wsDelivM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/gtm\/deliverability$/);
+    if (method === "POST" && wsDelivM) {
+      const ws = await loadSessionWorkspace(env, session, wsDelivM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const body = await request.json().catch(() => ({}));
+      try {
+        const audit = await runFullDeliverabilityAudit(body.domain || ws.brand_dna.domain);
+        ws.deliverability_audit = audit;
+        await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+        return respond(jsonRes(audit));
+      } catch (err) {
+        return respond(jsonRes({ error: err.message }, 400));
+      }
+    }
+
+    // Live Buying-Signal Radar ("No Link, No Signal" + Qualify-Before-Enrich + <65w Sequence)
+    const wsSigScanM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/gtm\/signals\/scan$/);
+    if (method === "POST" && wsSigScanM) {
+      const ws = await loadSessionWorkspace(env, session, wsSigScanM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const body = await request.json().catch(() => ({}));
+      try {
+        const account = await scanAccountSignalsLive(body.url, ws.brand_dna, normalizeAndCheckUrl, parseHtmlMetadata);
+        ws.crm_accounts = [account, ...(ws.crm_accounts || []).filter((a) => a.domain !== account.domain)].slice(0, 30);
+        // Optionally auto-stage Step 1 proof-backed cold opener into Queue for approval
+        if (body.stage_sequence !== false && account.sequence?.[0]) {
+          const s1 = account.sequence[0];
+          const ev = evaluateArtifact(ws.brand_dna, "cold_email", "human_approved_send", s1.body);
+          const digest = await sha256Hex(`${s1.subject}\n${s1.body}`);
+          const card = {
+            id: crypto.randomUUID(),
+            workspace_id: ws.workspace_id,
+            skill_slug: "signal-proof-outbound",
+            pillar: "gtm",
+            channel: "cold_email",
+            title: `Signal Outbound: ${account.company_name} (ICP ${account.icp_score}/100)`,
+            summary: `Grounded in observed signal: ${account.signals[0]?.title || account.domain} (${s1.word_count} words).`,
+            dispatch_mode: "human_approved_send",
+            state: "pending_review",
+            verdict: ev.verdict,
+            brand_voice_score: ev.voice_score,
+            anti_slop_score: ev.anti_slop_score,
+            artifact_sha256: digest,
+            preview_payload: {
+              body: `Subject: ${s1.subject}\n\n${s1.body}\n\n---\nStep 2 (Day 2 · LinkedIn Manual Copy & Open):\n${account.sequence[1]?.body || ""}`,
+              evidence_url: account.signals[0]?.evidence_url,
+              gate_issues: ev.issues,
+              gate_matches: ev.matches,
+              hard_vetoes: ev.hard_vetoes,
+            },
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          };
+          ws.action_cards = [card, ...(ws.action_cards || [])];
+        }
+        await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+        return respond(jsonRes(account));
+      } catch (err) {
+        return respond(jsonRes({ error: err.message }, 400));
+      }
+    }
+
+    // Lightweight CRM Pipeline & Multi-Touch Attribution Deals
+    const wsCrmDealM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/gtm\/deals$/);
+    if (method === "POST" && wsCrmDealM) {
+      const ws = await loadSessionWorkspace(env, session, wsCrmDealM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const body = await request.json().catch(() => ({}));
+      const deal = {
+        id: crypto.randomUUID(),
+        company: String(body.company || "Prospect").trim().slice(0, 64),
+        domain: String(body.domain || "").trim().slice(0, 64),
+        value_usd: Math.max(0, Number(body.value_usd || 0)),
+        stage: ["lead", "qualified", "demo", "closed_won", "closed_lost"].includes(body.stage) ? body.stage : "qualified",
+        source: String(body.source || "AI Search (ChatGPT / Perplexity)").slice(0, 48),
+        touchpoints: Array.isArray(body.touchpoints) ? body.touchpoints : [String(body.source || "AI Citation"), "Comparison Page"],
+        updated_at: new Date().toISOString(),
+      };
+      ws.crm_deals = [deal, ...(ws.crm_deals || [])].slice(0, 40);
+      await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+      return respond(jsonRes({ deal, attribution: computeAttributionSummary(ws) }));
+    }
+
+    const wsCrmDealPatchM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/gtm\/deals\/([^/]+)$/);
+    if (method === "PATCH" && wsCrmDealPatchM) {
+      const ws = await loadSessionWorkspace(env, session, wsCrmDealPatchM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const deal = (ws.crm_deals || []).find((d) => d.id === wsCrmDealPatchM[2]);
+      if (!deal) return respond(jsonRes({ error: "CRM deal not found" }, 404));
+      const body = await request.json().catch(() => ({}));
+      if (body.stage && ["lead", "qualified", "demo", "closed_won", "closed_lost"].includes(body.stage)) {
+        deal.stage = body.stage;
+      }
+      if (body.value_usd != null) deal.value_usd = Math.max(0, Number(body.value_usd));
+      deal.updated_at = new Date().toISOString();
+      await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+      return respond(jsonRes({ deal, attribution: computeAttributionSummary(ws) }));
+    }
+
+    // Autonomous Growth Monitor Cycle (also invoked by Cloudflare Cron scheduled())
+    const wsAutoCycleM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/autopilot\/run-cycle$/);
+    if (method === "POST" && wsAutoCycleM) {
+      const ws = await loadSessionWorkspace(env, session, wsAutoCycleM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const rescan = await runInstantAudit(env, session, `https://${ws.brand_dna.domain}/`, { preserveEdits: true });
+      const updated = await loadSessionWorkspace(env, session, ws.workspace_id);
+      const deliv = await runFullDeliverabilityAudit(ws.brand_dna.domain).catch(() => null);
+      if (deliv) updated.deliverability_audit = deliv;
+      const runEntry = {
+        id: crypto.randomUUID(),
+        at: new Date().toISOString(),
+        aeo_score: rescan.bundle?.aeo?.technical_score ?? null,
+        seo_score: rescan.bundle?.seo?.seo_score ?? null,
+        deliverability_score: deliv?.deliverability_score ?? null,
+        delta: updated.audit_delta || null,
+      };
+      updated.autopilot_runs = [runEntry, ...(updated.autopilot_runs || [])].slice(0, 15);
+      let webhookResult = null;
+      if (updated.webhooks?.url) {
+        webhookResult = await dispatchWorkspaceWebhook(updated, "rescan_delta", {
+          summary: `Weekly Autopilot Digest for ${updated.brand_dna.domain}: AEO ${runEntry.aeo_score}/100, SEO ${runEntry.seo_score}/100, Deliverability ${runEntry.deliverability_score ?? "--"}/100.`,
+          run: runEntry,
+        });
+      }
+      await kvPutJson(env, `ws:${updated.workspace_id}`, updated);
+      return respond(jsonRes({ ok: true, run: runEntry, webhook: webhookResult }));
+    }
+
     // Fallback: serve static assets from Cloudflare Workers Static Assets
     return env.ASSETS.fetch(request);
+  },
+
+  async scheduled(event, env) {
+    // Periodic edge health/heartbeat marker for scheduled monitoring readiness
+    await kvPutJson(env, "sys:last_cron_tick", { cron: event.cron, at: new Date().toISOString() }, 86400 * 14);
   },
 };
