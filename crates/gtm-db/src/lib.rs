@@ -1128,6 +1128,37 @@ impl DbPool {
         })
     }
 
+    pub fn list_audit_history(&self, workspace_id: Uuid, limit: usize) -> GtmResult<Vec<serde_json::Value>> {
+        self.with_conn(|conn| {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT audit_json, created_at FROM aeo_seo_audits WHERE workspace_id = ?1 ORDER BY created_at DESC LIMIT ?2",
+                )
+                .map_err(|e| GtmError::Storage(e.to_string()))?;
+            let rows = stmt
+                .query_map(params![workspace_id.to_string(), limit as i64], |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                })
+                .map_err(|e| GtmError::Storage(e.to_string()))?;
+            let mut out = Vec::new();
+            for row in rows {
+                let (json_s, ts) = row.map_err(|e| GtmError::Storage(e.to_string()))?;
+                if let Ok(v) = serde_json::from_str::<serde_json::Value>(&json_s) {
+                    out.push(serde_json::json!({
+                        "timestamp": ts,
+                        "aeo_score": v["aeo"]["technical_score"].as_u64().unwrap_or(0),
+                        "seo_score": v["seo"]["seo_score"].as_u64().unwrap_or(0),
+                        "gtm_score": v["seo"]["gtm_score"].as_u64().unwrap_or(0),
+                        "pages_crawled": v["seo"]["pages_crawled"].as_u64().unwrap_or(1),
+                        "llms_txt_present": v["aeo"]["llms_txt_present"].as_bool().unwrap_or(false),
+                        "verdict": v["aeo"]["verdict"].as_str().unwrap_or("FIX"),
+                    }));
+                }
+            }
+            Ok(out)
+        })
+    }
+
     pub fn save_creator_deal_json(&self, rec: CreatorDealRecord<'_>) -> GtmResult<()> {
         let json = serde_json::to_string(rec.deal_json).map_err(|e| GtmError::Storage(e.to_string()))?;
         self.with_conn(|conn| {

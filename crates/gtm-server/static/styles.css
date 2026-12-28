@@ -1293,12 +1293,15 @@ details.faq-item p { margin: 10px 0 0; color: var(--ink-muted); max-width: 72ch;
 .dash-select {
   font-family: var(--font-mono);
   font-size: 12px;
-  padding: 7px 12px;
+  padding: 7px 28px 7px 12px;
   border-radius: var(--r-pill);
   border: 1px solid var(--line-strong);
   background: var(--bg-card);
   color: var(--ink-primary);
   max-width: 240px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
 }
 .dash-scan-form {
   display: flex;
@@ -1828,6 +1831,63 @@ details.faq-item p { margin: 10px 0 0; color: var(--ink-muted); max-width: 72ch;
   gap: 8px;
 }
 .deal-card:last-child { border-bottom: none; }
+
+/* First-Win Guided Strip, Reject Learning Bar, Longitudinal Sparkline & Competitor Table */
+.first-win-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  border-radius: 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-card);
+}
+.first-win-steps { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.fw-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  background: var(--bg-canvas);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.fw-step:hover { border-color: var(--ink-primary); color: var(--ink-primary); }
+.fw-step.done {
+  background: var(--status-ok-bg);
+  border-color: var(--status-ok-border);
+  color: var(--status-ok);
+}
+.reject-learn-bar {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--status-err-bg);
+  border: 1px solid var(--status-err-border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.sparkline-box {
+  width: 100%;
+  height: 112px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg-canvas);
+  display: block;
+}
+.mission-pills { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 
 @media (max-width: 1024px) {
   .flywheel-strip, .playbook-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

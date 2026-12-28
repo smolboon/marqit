@@ -849,6 +849,7 @@
     const MCP_SNIPPETS = {
       claude_code: `claude mcp add --transport http marqit ${origin}/mcp`,
       cursor: JSON.stringify({ mcpServers: { marqit: { url: `${origin}/mcp`, transport: "http" } } }, null, 2),
+      github_ci: `# .github/workflows/marqit-aeo-check.yml\non: [pull_request]\njobs:\n  aeo_gate:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          V=$(curl -sS -X POST ${origin}/api/audit/instant \\\n            -H 'Content-Type: application/json' \\\n            -d '{"url":"https://yourcompany.com"}' | jq -r '.aeo.verdict')\n          [ "$V" != "BLOCK" ]`,
       llms: `Read ${origin}/llms.txt and connect to ${origin}/mcp to audit my site and draft AEO fixes.`,
     };
     let activeMcpClient = "claude_code";
@@ -890,10 +891,14 @@
       skills: [],
       activeTab: "queue",
       queueFilter: "all",
+      missionFocus: "all",
       queueViewMode: "preview", // "preview" | "edit"
       selectedCardId: null,
+      showRejectLearnFor: null,
       selectedSkillCategory: "all",
       lastApprovedCardId: null,
+      kitExported: sessionStorage.getItem("marqit_kit_exported") === "1",
+      firstWinDismissed: sessionStorage.getItem("marqit_fw_dismissed") === "1",
       byok: {
         provider: sessionStorage.getItem("marqit_byok_provider") || "",
         key: sessionStorage.getItem("marqit_byok_key") || "",
@@ -936,7 +941,17 @@
     }
 
     function filteredCards() {
-      const all = state.overview?.action_cards || [];
+      let all = state.overview?.action_cards || [];
+      if (state.missionFocus !== "all") {
+        all = all.filter(c => {
+          const ch = String(c.channel || "").toLowerCase();
+          if (state.missionFocus === "aeo") return ch === "aeo" || ch === "brand";
+          if (state.missionFocus === "seo") return ch === "seo" || ch === "cro";
+          if (state.missionFocus === "ugc") return ch === "ugc" || ch === "community";
+          if (state.missionFocus === "lifecycle") return ch === "lifecycle" || ch === "paid_ads";
+          return true;
+        });
+      }
       if (state.queueFilter === "pending") return all.filter(c => c.state === "pending_review");
       if (state.queueFilter === "approved") return all.filter(c => c.state === "approved_grace_buffer");
       if (state.queueFilter === "executed") return all.filter(c => c.state === "executed" || c.state === "published");
@@ -1006,11 +1021,27 @@
       ksBtn.textContent = halted ? "Resume Autopilot" : "Pause Autopilot";
       ksBtn.className = halted ? "btn btn-ok btn-sm" : "btn btn-danger btn-sm";
 
+      renderFirstWinBar();
       renderQueue();
       renderScoreboard();
       renderBrandDna();
       renderCreators();
       renderLifecycle();
+    }
+
+    function renderFirstWinBar() {
+      const bar = document.getElementById("first-win-banner");
+      if (!bar || !state.overview) return;
+      if (state.firstWinDismissed) { bar.classList.add("hidden"); return; }
+      bar.classList.remove("hidden");
+      const compDone = (state.overview.brand_dna?.competitor_profiles || []).length > 0;
+      const shipDone = (state.overview.action_cards || []).some(c => c.state === "executed" || c.state === "approved_grace_buffer") || (state.overview.review_links || []).length > 0;
+      const s1 = document.getElementById("fw-step-kit");
+      const s2 = document.getElementById("fw-step-comp");
+      const s3 = document.getElementById("fw-step-ship");
+      if (s1) { s1.classList.toggle("done", state.kitExported); s1.textContent = `${state.kitExported ? "\u2713 " : "1. "}Export AEO Fix Kit`; }
+      if (s2) { s2.classList.toggle("done", compDone); s2.textContent = `${compDone ? "\u2713 " : "2. "}Live-Crawl 1 Competitor`; }
+      if (s3) { s3.classList.toggle("done", shipDone); s3.textContent = `${shipDone ? "\u2713 " : "3. "}Approve or Share Review`; }
     }
 
     // Channel-Native Rich Deliverable Renderer
@@ -1182,13 +1213,21 @@
             <button type="button" class="btn btn-dark" id="btn-approve">Approve &amp; Stage (1)</button>
             <button type="button" class="btn btn-ghost" id="btn-edit-approve">Save Edit &amp; Approve</button>
             <button type="button" class="btn btn-ghost" id="btn-snooze">Snooze 48h (H)</button>
-            <button type="button" class="btn btn-ghost" id="btn-reject" style="color:var(--status-err);">Reject (2)</button>
+            <button type="button" class="btn btn-ghost" id="btn-reject" style="color:var(--status-err);">Reject &amp; Teach (2)</button>
           </div>
           <div style="display:flex;gap:6px;">
             <button type="button" class="btn btn-ghost btn-sm" id="btn-download-deliverable">Download</button>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-copy-deliverable">Copy</button>
           </div>
         </div>
+        ${state.showRejectLearnFor === selected.id ? `
+          <div class="reject-learn-bar" id="reject-learn-popover">
+            <strong style="color:var(--status-err);">Teach Brand DNA why:</strong>
+            <button type="button" class="chip" data-learn-reject="Avoid generic filler; cite specific product mechanics">Too generic</button>
+            <button type="button" class="chip" data-learn-reject="Keep focus tightly aligned to our exact target ICP">Wrong ICP</button>
+            <button type="button" class="chip" data-learn-reject="Keep tone shorter, sharper, and zero-hype">Off-tone</button>
+            <button type="button" class="chip" data-learn-reject="">Just dismiss</button>
+          </div>` : ""}
         ${selected.receipt_hash ? `<div class="mono" style="margin-top:12px;padding:9px 12px;border-radius:10px;background:var(--status-ok-bg);border:1px solid var(--status-ok-border);font-size:11.5px;color:var(--status-ok);">SHA-256 Receipt Chained: ${esc(selected.receipt_hash)}</div>` : ""}
       `;
 
@@ -1207,7 +1246,17 @@
       document.getElementById("btn-approve")?.addEventListener("click", () => triageCurrent("approve"));
       document.getElementById("btn-edit-approve")?.addEventListener("click", () => triageCurrent("edit_approve", ed.value));
       document.getElementById("btn-snooze")?.addEventListener("click", () => triageCurrent("snooze"));
-      document.getElementById("btn-reject")?.addEventListener("click", () => triageCurrent("reject"));
+      document.getElementById("btn-reject")?.addEventListener("click", () => {
+        state.showRejectLearnFor = state.showRejectLearnFor === selected.id ? null : selected.id;
+        renderQueue();
+      });
+      detailEl.querySelectorAll("[data-learn-reject]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const rule = btn.dataset.learnReject;
+          state.showRejectLearnFor = null;
+          triageCurrent("reject", null, rule || null);
+        });
+      });
       document.getElementById("btn-undo-bar")?.addEventListener("click", () => triageCurrent("undo"));
       document.getElementById("btn-finalize-now")?.addEventListener("click", () => triageCurrent("finalize"));
       document.getElementById("btn-copy-deliverable")?.addEventListener("click", () => {
@@ -1261,31 +1310,67 @@
       }
     }, 1000);
 
-    async function triageCurrent(action, editedMarkdown) {
+    // Optimistic <16ms Queue Triage + Rejection-to-Brand-DNA Self-Learning
+    async function triageCurrent(action, editedMarkdown, learnRule) {
       const card = currentCard();
       if (!card) return;
       const listBefore = filteredCards();
       const idxBefore = listBefore.findIndex(c => c.id === card.id);
       const nextCandidate = listBefore[idxBefore + 1] || listBefore[idxBefore - 1] || null;
+      const prevState = card.state;
+      const prevExec = card.execute_after;
+
+      // Instant optimistic local transition (<16ms UI feel!)
+      if (!state.overview.policy?.autopilot_halted) {
+        if (action === "approve" || action === "edit_approve") {
+          card.state = "approved_grace_buffer";
+          card.execute_after = new Date(Date.now() + (state.overview.policy.grace_buffer_secs || 45) * 1000).toISOString();
+          state.lastApprovedCardId = card.id;
+        } else if (action === "finalize") {
+          card.state = "executed";
+          card.execute_after = null;
+        } else if (action === "snooze") {
+          card.state = "snoozed";
+        } else if (action === "reject") {
+          card.state = "rejected";
+        } else if (action === "undo") {
+          card.state = "pending_review";
+          card.execute_after = null;
+        }
+        if (action !== "undo" && action !== "finalize" && state.queueFilter === "pending" && nextCandidate) {
+          state.selectedCardId = nextCandidate.id;
+        }
+        renderQueue();
+        renderFirstWinBar();
+      }
 
       const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/queue/${card.id}/decision`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, edited_markdown: editedMarkdown || null }),
+        body: JSON.stringify({
+          action,
+          edited_markdown: editedMarkdown || null,
+          reason: learnRule || null,
+          learn_rule: learnRule || null,
+        }),
       });
       const data = await res.json();
-      if (!res.ok) { showToast(data.error || "Decision blocked"); return; }
+      if (!res.ok) {
+        card.state = prevState;
+        card.execute_after = prevExec;
+        renderQueue();
+        showToast(data.error || "Decision blocked");
+        return;
+      }
 
       if (action === "approve" || action === "edit_approve") {
-        state.lastApprovedCardId = card.id;
         showToast(`Approved "${card.title}" into live ${state.overview.policy.grace_buffer_secs || 45}s undo buffer.`, "Undo (Z)", () => undoCard(card.id));
       } else if (action === "finalize") {
         showToast(`"${card.title}" settled as Shipped.`);
+      } else if (action === "reject" && learnRule) {
+        showToast(`Rejected & learned rule in Brand DNA: "${learnRule}"`);
       } else {
         showToast(`Card marked ${action}.`);
-      }
-      if (action !== "undo" && action !== "finalize" && state.queueFilter === "pending" && nextCandidate) {
-        state.selectedCardId = nextCandidate.id;
       }
       await loadOverview(state.workspaceId);
     }
@@ -1336,6 +1421,57 @@
           <div class="mono" style="font-size:11.5px;color:var(--ink-muted);">${pseo.total_pages > 0 ? `5-gram overlap: ${Number(pseo.max_category_ngram_overlap_pct || 0).toFixed(1)}% (\u226430%)` : "Run Comparison Playbook to measure"}</div>
         </div>
       `;
+
+      // Longitudinal Audit History & Sparkline
+      const history = (state.overview.audit_history || []).slice().reverse();
+      const delta = state.overview.audit_delta;
+      const histBadge = document.getElementById("history-delta-badge");
+      if (histBadge) {
+        if (delta) {
+          const sign = (n) => (n > 0 ? `+${n}` : `${n}`);
+          histBadge.textContent = `${history.length} Scans \u00b7 AEO ${sign(delta.aeo_delta)} \u00b7 SEO ${sign(delta.seo_delta)}`;
+          histBadge.className = `badge ${delta.aeo_delta >= 0 ? "badge-ship" : "badge-amber"}`;
+        } else {
+          histBadge.textContent = `${Math.max(1, history.length)} Snapshot Recorded`;
+          histBadge.className = "badge badge-neutral";
+        }
+      }
+      const histView = document.getElementById("audit-history-view");
+      if (histView) {
+        const toPts = (key) => {
+          if (history.length < 2) {
+            const v = history[0]?.[key] ?? (key === "aeo_score" ? (aeoScore ?? 50) : seoScore);
+            const y = Math.round(98 - Math.max(0, Math.min(100, v)) * 0.82);
+            return `18,${y} 582,${y}`;
+          }
+          return history.map((h, i) => {
+            const x = Math.round(18 + (i / Math.max(1, history.length - 1)) * 564);
+            const y = Math.round(98 - Math.max(0, Math.min(100, h[key] ?? 0)) * 0.82);
+            return `${x},${y}`;
+          }).join(" ");
+        };
+        const recentRows = history.slice(-4).reverse().map(h => `
+          <div class="receipt-row" style="font-family:var(--font-mono);font-size:11.5px;">
+            <span>${esc(String(h.timestamp || "").slice(0, 16).replace("T", " "))}</span>
+            <span>AEO <strong>${esc(h.aeo_score)}</strong> &middot; SEO <strong>${esc(h.seo_score)}</strong> &middot; /llms.txt ${h.llms_txt_present ? "\u2713" : "\u2717"}</span>
+          </div>`).join("");
+        histView.innerHTML = `
+          <div class="split-55-45" style="gap:16px;align-items:center;">
+            <div>
+              <svg viewBox="0 0 600 112" class="sparkline-box" aria-label="Score history chart">
+                <line x1="18" y1="20" x2="582" y2="20" stroke="rgba(17,17,17,0.06)" stroke-dasharray="3 3"/>
+                <line x1="18" y1="58" x2="582" y2="58" stroke="rgba(17,17,17,0.06)" stroke-dasharray="3 3"/>
+                <polyline fill="none" stroke="#111111" stroke-opacity="0.35" stroke-width="2.2" stroke-dasharray="4 4" points="${toPts("seo_score")}" />
+                <polyline fill="none" stroke="#157A45" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="${toPts("aeo_score")}" />
+              </svg>
+              <div class="mono" style="font-size:11px;color:var(--ink-muted);margin-top:6px;">
+                <span style="color:var(--status-ok);font-weight:600;">&mdash; AEO Technical</span> &nbsp;&middot;&nbsp;
+                <span>-- Technical SEO</span> &nbsp;&middot;&nbsp; Click <strong>Re-Scan Now</strong> after deploying fixes to record deltas.
+              </div>
+            </div>
+            <div>${recentRows || `<div style="font-size:12.5px;color:var(--ink-muted);">Initial baseline captured. Re-scan after merging your Fix Kit to verify live lift.</div>`}</div>
+          </div>`;
+      }
 
       // Live AI Citation Probe Table
       const probeBadge = document.getElementById("probe-status-badge");
@@ -1479,6 +1615,94 @@
           await loadOverview(state.workspaceId);
         }
       });
+
+      // Live-Crawled Competitor Head-to-Head Matrix
+      const profiles = dna.competitor_profiles || [];
+      const compBadge = document.getElementById("comp-count-badge");
+      if (compBadge) compBadge.textContent = `${profiles.length} Crawled`;
+      const compBody = document.getElementById("comp-matrix-body");
+      if (compBody) {
+        const myAeo = state.overview.latest_audit?.aeo?.technical_score ?? "--";
+        const mySeo = state.overview.latest_audit?.seo?.seo_score ?? "--";
+        const myLlms = state.overview.latest_audit?.aeo?.llms_txt_present ? "Live \u2713" : "Staged";
+        compBody.innerHTML = profiles.length
+          ? `<div style="overflow-x:auto;">
+              <table class="prompt-table">
+                <thead><tr><th>Brand</th><th>AEO</th><th>SEO</th><th>/llms.txt</th><th>Observed Stack</th><th>Action</th></tr></thead>
+                <tbody>
+                  <tr style="background:var(--bg-canvas);font-weight:600;">
+                    <td>${esc(dna.brand_name)} <span class="badge badge-dark" style="margin-left:4px;">YOU</span></td>
+                    <td class="mono">${esc(myAeo)}</td>
+                    <td class="mono">${esc(mySeo)}</td>
+                    <td class="mono">${myLlms}</td>
+                    <td class="mono" style="font-size:11px;">${esc((dna.detected_stack || []).slice(0, 3).join(", "))}</td>
+                    <td><span class="mono" style="font-size:11px;color:var(--ink-muted);">Baseline</span></td>
+                  </tr>
+                  ${profiles.map(p => `
+                    <tr>
+                      <td><strong>${esc(p.brand_name)}</strong><div class="mono" style="font-size:11px;color:var(--ink-muted);">${esc(p.domain)}</div></td>
+                      <td class="mono">${esc(p.aeo_score)}</td>
+                      <td class="mono">${esc(p.seo_score)}</td>
+                      <td class="mono">${p.llms_txt_present ? "Live \u2713" : "Missing"}</td>
+                      <td class="mono" style="font-size:11px;">${esc((p.stack || []).slice(0, 3).join(", "))}</td>
+                      <td><button type="button" class="btn btn-ghost btn-xs" data-gen-comp-page="${esc(p.domain)}">Draft X-vs-Y &rarr;</button></td>
+                    </tr>`).join("")}
+                </tbody>
+              </table>
+            </div>`
+          : `<div style="font-size:12.5px;color:var(--ink-muted);">Crawl 1-3 real competitor domains above so comparison pages and dossiers cite live observed stacks, positioning, and AI readiness.</div>`;
+
+        compBody.querySelectorAll("[data-gen-comp-page]").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            btn.disabled = true;
+            const r = await fetch(`/api/v1/workspaces/${state.workspaceId}/skills/comparison-page-builder/run`, {
+              method: "POST", headers: byokHeaders(),
+            });
+            btn.disabled = false;
+            if (r.ok) {
+              showToast("Drafted competitor-grounded X-vs-Y page into Autopilot Queue!", "Open Queue", () => switchTab("queue"));
+              await loadOverview(state.workspaceId);
+            }
+          });
+        });
+      }
+
+      // Founder Voice Cadence & Learned Constraints
+      const vp = dna.voice_profile;
+      const vpSum = document.getElementById("voice-cadence-summary");
+      const vpBadge = document.getElementById("voice-profile-badge");
+      if (vp && vpSum && vpBadge) {
+        vpBadge.textContent = vp.style_label;
+        vpBadge.className = "badge badge-ship";
+        vpSum.textContent = `${vp.avg_sentence_words} words/sentence \u00b7 signature: ${(vp.signature_words || []).slice(0, 4).join(", ")}`;
+      }
+      const rules = dna.learned_rules || [];
+      const rulesEl = document.getElementById("learned-rules-body");
+      if (rulesEl) {
+        rulesEl.innerHTML = rules.length
+          ? `<div class="field-label" style="margin-top:8px;">Learned Constraints (${rules.length} — Applied to Future Drafts)</div>
+             <div style="display:flex;flex-wrap:wrap;gap:6px;">
+               ${rules.map((r, i) => `
+                 <span class="chip-removable">
+                   <span>${esc(r.rule || r)}</span>
+                   <button type="button" data-del-rule="${i}" aria-label="Remove rule">&times;</button>
+                 </span>`).join("")}
+             </div>`
+          : `<div style="font-size:12px;color:var(--ink-muted);border-top:1px solid var(--line);padding-top:10px;">When you reject a card in the Queue or a client requests edits on a Review Link, learned rules appear here automatically.</div>`;
+        rulesEl.querySelectorAll("[data-del-rule]").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            const idx = Number(btn.dataset.delRule);
+            const nextRules = rules.filter((_, i) => i !== idx);
+            await fetch(`/api/v1/workspaces/${state.workspaceId}/brand-dna`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ learned_rules: nextRules }),
+            });
+            showToast("Removed learned constraint.");
+            await loadOverview(state.workspaceId);
+          });
+        });
+      }
     }
 
     function formatLicenseBadge(attr) {
@@ -1861,15 +2085,149 @@
       }
     });
 
-    // Export Fix Kit from Top Bar
+    // Export Fix Kit from Top Bar (marks First-Win step 1 done!)
     document.getElementById("dash-export-kit-btn")?.addEventListener("click", async () => {
       if (!state.workspaceId) return;
       const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/export/aeo-kit`);
       if (res.ok) {
         const kit = await res.json();
         downloadTextFile(`${kit.domain}-marqit-aeo-kit.md`, kit.files["MARQIT_PATCH.md"]);
-        showToast(`Downloaded ${kit.domain}-marqit-aeo-kit.md`);
+        state.kitExported = true;
+        sessionStorage.setItem("marqit_kit_exported", "1");
+        renderFirstWinBar();
+        showToast(`Downloaded ${kit.domain}-marqit-aeo-kit.md (includes GitHub CI workflow).`);
       }
+    });
+
+    // First-Win Checklist & Mission Focus Bindings
+    document.getElementById("fw-step-kit")?.addEventListener("click", () => document.getElementById("dash-export-kit-btn")?.click());
+    document.getElementById("fw-step-comp")?.addEventListener("click", () => {
+      switchTab("brand");
+      setTimeout(() => document.getElementById("comp-crawl-input")?.focus(), 80);
+    });
+    document.getElementById("fw-step-ship")?.addEventListener("click", () => openReviewModal());
+    document.getElementById("dismiss-first-win")?.addEventListener("click", () => {
+      state.firstWinDismissed = true;
+      sessionStorage.setItem("marqit_fw_dismissed", "1");
+      renderFirstWinBar();
+    });
+    document.getElementById("mission-focus-select")?.addEventListener("change", (e) => {
+      state.missionFocus = e.target.value;
+      renderQueue();
+    });
+
+    // Re-Scan Now, Copy GitHub CI Gate & Executive Proof PDF
+    document.getElementById("rescan-now-btn")?.addEventListener("click", async () => {
+      const btn = document.getElementById("rescan-now-btn");
+      btn.disabled = true;
+      btn.textContent = "Re-scanning...";
+      try {
+        const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/rescan`, { method: "POST" });
+        if (res.ok) {
+          showToast("Live re-scan complete — longitudinal history & deltas updated.");
+          await loadOverview(state.workspaceId);
+        }
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = "Re-Scan Now &orarr;";
+      }
+    });
+
+    document.getElementById("copy-ci-action-btn")?.addEventListener("click", async () => {
+      const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/export/aeo-kit`);
+      if (res.ok) {
+        const kit = await res.json();
+        const yml = kit.files["marqit-aeo-check.yml"] || "";
+        navigator.clipboard?.writeText(yml);
+        showToast("Copied .github/workflows/marqit-aeo-check.yml to clipboard!");
+      }
+    });
+
+    document.getElementById("gen-exec-report-btn")?.addEventListener("click", async () => {
+      const agency = window.prompt("Optional Agency / Brand header name for white-label Executive Proof Report (leave blank for Marqit):", "") ?? "";
+      const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/reports`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agency_name: agency }),
+      });
+      const data = await res.json();
+      if (res.ok && data.report_url) {
+        navigator.clipboard?.writeText(data.report_url);
+        window.open(data.report_url, "_blank", "noopener");
+        showToast(`Executive Proof Report ready & copied: ${data.report_url}`);
+      }
+    });
+
+    // Live Competitor Crawl & Founder Voice Ingest
+    document.getElementById("comp-crawl-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("comp-crawl-input");
+      const btn = document.getElementById("comp-crawl-btn");
+      const raw = input.value.trim();
+      if (!raw) return;
+      btn.disabled = true;
+      btn.textContent = "Crawling...";
+      try {
+        const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/competitors/crawl`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: raw }),
+        });
+        const data = await res.json();
+        if (!res.ok) { showToast(data.error || "Competitor crawl blocked"); return; }
+        input.value = "";
+        showToast(`Live-crawled ${data.competitor.brand_name} (${data.competitor.domain}) — AEO ${data.competitor.aeo_score}/100.`);
+        await loadOverview(state.workspaceId);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = "Live-Crawl &rarr;";
+      }
+    });
+
+    document.getElementById("voice-learn-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const box = document.getElementById("voice-sample-input");
+      const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/brand-dna/learn-voice`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sample_text: box.value }),
+      });
+      const data = await res.json();
+      if (!res.ok) { showToast(data.error || "Could not extract voice"); return; }
+      showToast(`Learned Founder Voice: ${data.style_label} (${data.avg_sentence_words} words/sentence).`);
+      await loadOverview(state.workspaceId);
+    });
+
+    // Zero-Login Client Approval Modal
+    const reviewModal = document.getElementById("review-modal");
+    function openReviewModal() {
+      document.getElementById("review-link-output")?.classList.add("hidden");
+      reviewModal?.classList.remove("hidden");
+    }
+    document.getElementById("open-review-modal-btn")?.addEventListener("click", openReviewModal);
+    document.getElementById("queue-share-review-btn")?.addEventListener("click", openReviewModal);
+    document.getElementById("review-modal-close")?.addEventListener("click", () => reviewModal?.classList.add("hidden"));
+    reviewModal?.addEventListener("click", e => { if (e.target === reviewModal) reviewModal.classList.add("hidden"); });
+    document.getElementById("review-link-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const agencyName = document.getElementById("review-agency-input").value.trim();
+      const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/review-links`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agency_name: agencyName }),
+      });
+      const data = await res.json();
+      if (!res.ok) { showToast(data.error || "Failed to mint link"); return; }
+      navigator.clipboard?.writeText(data.review_url);
+      const out = document.getElementById("review-link-output");
+      out.classList.remove("hidden");
+      out.innerHTML = `
+        <div style="font-size:12.5px;color:var(--status-ok);margin-bottom:8px;"><strong>Zero-Login Client Review Link Ready (${data.card_count} cards)</strong> &middot; Copied to clipboard!</div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <code style="font-size:11.5px;word-break:break-all;flex:1;">${esc(data.review_url)}</code>
+          <a href="${esc(data.review_url)}" target="_blank" rel="noopener" class="btn btn-dark btn-xs">Open Portal &nearr;</a>
+        </div>`;
+      await loadOverview(state.workspaceId);
     });
 
     // BYOK Modal Controls
@@ -2106,6 +2464,10 @@
         { label: "Go to Playbooks & 48 Skills", meta: "Tab 4", run: () => switchTab("skills") },
         { label: "Go to BYOC Creator Ops & Escrow", meta: "Tab 5", run: () => switchTab("creators") },
         { label: "Go to Lifecycle, Policy & MCP", meta: "Tab 6", run: () => switchTab("lifecycle") },
+        { label: "Share Zero-Login Client Approval Link", meta: "Client Portal", run: () => openReviewModal() },
+        { label: "Re-Scan Active Domain & Record Delta", meta: "History", run: () => document.getElementById("rescan-now-btn")?.click() },
+        { label: "Generate White-Label Executive Proof Report", meta: "PDF / Share", run: () => document.getElementById("gen-exec-report-btn")?.click() },
+        { label: "Copy GitHub Actions CI AEO Gate (.yml)", meta: "CI/CD", run: () => document.getElementById("copy-ci-action-btn")?.click() },
         { label: "Connect BYOK AI Key (OpenAI / Perplexity / Claude / Gemini)", meta: "0% Markup", run: () => openByokModal() },
         { label: "Download AEO Fix Kit (.md)", meta: "Export", run: () => document.getElementById("dash-export-kit-btn")?.click() },
         { label: "Toggle Global Kill Switch", meta: "Shift+Esc", run: () => toggleKillSwitch() },
@@ -2171,6 +2533,7 @@
         hkModal?.classList.add("hidden");
         cmdModal?.classList.add("hidden");
         byokModal?.classList.add("hidden");
+        reviewModal?.classList.add("hidden");
         return;
       }
       if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;

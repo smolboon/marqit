@@ -51,6 +51,20 @@
       <button type="button" id="resume-autopilot-btn" class="btn btn-ok btn-sm">Resume Autopilot</button>
     </div>
 
+    <!-- GUIDED 3-STEP FIRST-WIN CHECKLIST -->
+    <div id="first-win-banner" class="first-win-bar">
+      <div class="first-win-steps">
+        <span class="mono" style="font-size:11px;color:var(--ink-muted);text-transform:uppercase;letter-spacing:0.06em;">First-Win Checklist:</span>
+        <button type="button" class="fw-step" id="fw-step-kit">1. Export AEO Fix Kit</button>
+        <button type="button" class="fw-step" id="fw-step-comp">2. Live-Crawl 1 Competitor</button>
+        <button type="button" class="fw-step" id="fw-step-ship">3. Approve or Share Client Review</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button type="button" id="open-review-modal-btn" class="btn btn-ghost btn-xs">Share Client Review Link</button>
+        <button type="button" id="dismiss-first-win" class="btn btn-ghost btn-xs" aria-label="Dismiss checklist">&times;</button>
+      </div>
+    </div>
+
     <!-- 6-SURFACE COMMAND CENTER TABS -->
     <div class="dash-tabs" role="tablist" aria-label="Command Center sections">
       <button type="button" class="dash-tab active" role="tab" aria-selected="true" data-tab="queue">1. Autopilot Queue <span id="tab-queue-count" class="badge badge-coral" style="margin-left:5px;">0</span></button>
@@ -87,6 +101,14 @@
           </div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <select id="mission-focus-select" class="dash-select" aria-label="Mission focus filter" style="max-width:175px;">
+            <option value="all">Focus: All Pillars</option>
+            <option value="aeo">Focus: AI Search (AEO)</option>
+            <option value="seo">Focus: SEO &amp; Compare</option>
+            <option value="ugc">Focus: Creator Ops</option>
+            <option value="lifecycle">Focus: Lifecycle &amp; DNS</option>
+          </select>
+          <button type="button" id="queue-share-review-btn" class="btn btn-ghost btn-sm">Client Review Link</button>
           <button type="button" id="run-mission-btn" class="btn btn-ghost btn-sm">Run 5-Pillar Mission</button>
           <button type="button" id="batch-approve-btn" class="btn btn-dark btn-sm">Batch Approve SHIP (Shift+A)</button>
         </div>
@@ -103,6 +125,20 @@
     <!-- TAB 2: UNIFIED GROWTH SCOREBOARD & LIVE AI CITATION PROBES -->
     <section id="panel-scoreboard" class="dash-panel hidden" role="tabpanel">
       <div class="kpi-grid" id="scoreboard-kpis"></div>
+
+      <!-- LONGITUDINAL AUDIT HISTORY, EXECUTIVE PROOF & CI ACTION -->
+      <div class="card-box" style="margin-bottom:18px;">
+        <div class="cell-kicker">
+          <span>Longitudinal Progress &amp; Client Executive Proof</span>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <span id="history-delta-badge" class="badge badge-neutral">1 Snapshot Recorded</span>
+            <button type="button" id="rescan-now-btn" class="btn btn-ghost btn-xs">Re-Scan Now &orarr;</button>
+            <button type="button" id="copy-ci-action-btn" class="btn btn-ghost btn-xs">Copy GitHub CI Gate</button>
+            <button type="button" id="gen-exec-report-btn" class="btn btn-dark btn-xs">Executive Proof PDF &nearr;</button>
+          </div>
+        </div>
+        <div id="audit-history-view"></div>
+      </div>
 
       <!-- LIVE BYOK AI CITATION PROBE RUNNER -->
       <div class="card-box" style="margin-bottom:18px;">
@@ -131,40 +167,71 @@
       </div>
     </section>
 
-    <!-- TAB 3: EDITABLE BRAND DNA VAULT & ANTI-SLOP VOICE SANDBOX -->
+    <!-- TAB 3: EDITABLE BRAND DNA VAULT, COMPETITOR CRAWL & VOICE LEARNING -->
     <section id="panel-brand" class="dash-panel hidden" role="tabpanel">
       <div class="split-55-45">
-        <div class="card-box">
-          <div class="cell-kicker">
-            <span>Editable Brand DNA Vault</span>
-            <span id="dna-version-badge" class="badge badge-violet">v1</span>
-          </div>
-          <div id="dna-vault-body"></div>
-        </div>
-        <div class="card-box">
-          <div class="cell-kicker"><span>Live Brand Voice &amp; Anti-Slop Linter</span><span class="badge badge-emerald">Deterministic Gate</span></div>
-          <p style="font-size:13px;color:var(--ink-secondary);margin:0 0 10px;">
-            Test any draft against AI clichés, your Brand DNA banned terms, cold-email word ceilings, and community safety rules.
-          </p>
-          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
-            <button type="button" class="chip" data-lint-preset="slop">Load AI Slop Sample</button>
-            <button type="button" class="chip" data-lint-preset="clean">Load Clean Founder Copy</button>
-            <button type="button" class="chip" data-lint-preset="long_email">Load Bloated Cold Email</button>
-          </div>
-          <label for="voice-sandbox-input" class="sr-only">Draft copy to check</label>
-          <textarea id="voice-sandbox-input" class="textarea-box" style="min-height:130px;">In today's fast-paced digital landscape, let's delve into how to supercharge your game-changing workflow. It's not just software. No stress, no friction, no limits.</textarea>
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;">
-            <select id="voice-sandbox-channel" class="dash-select" style="max-width:none;">
-              <option value="seo">SEO / Landing</option>
-              <option value="cold_email">Cold Email (&le;75w)</option>
-              <option value="reddit">Reddit (Manual Copy &amp; Open)</option>
-            </select>
-            <div style="display:flex;gap:6px;">
-              <button type="button" id="voice-deslop-btn" class="btn btn-ghost btn-sm">1-Click De-Slop</button>
-              <button type="button" id="voice-sandbox-btn" class="btn btn-dark btn-sm">Run Gate Check</button>
+        <div>
+          <div class="card-box" style="margin-bottom:16px;">
+            <div class="cell-kicker">
+              <span>Editable Brand DNA Vault</span>
+              <span id="dna-version-badge" class="badge badge-violet">v1</span>
             </div>
+            <div id="dna-vault-body"></div>
           </div>
-          <div id="voice-sandbox-result" style="margin-top:14px;"></div>
+
+          <div class="card-box">
+            <div class="cell-kicker">
+              <span>Live-Crawled Competitor Matrix (Grounds Comparison Pages)</span>
+              <span id="comp-count-badge" class="badge badge-neutral">0 Crawled</span>
+            </div>
+            <form id="comp-crawl-form" style="display:flex;gap:8px;margin-bottom:12px;">
+              <label for="comp-crawl-input" class="sr-only">Competitor domain URL</label>
+              <input id="comp-crawl-input" class="dash-input" type="text" inputmode="url" placeholder="Crawl competitor URL (e.g. posthog.com, ahrefs.com)..." required />
+              <button type="submit" id="comp-crawl-btn" class="btn btn-dark btn-sm">Live-Crawl &rarr;</button>
+            </form>
+            <div id="comp-matrix-body"></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="card-box" style="margin-bottom:16px;">
+            <div class="cell-kicker"><span>Live Brand Voice &amp; Anti-Slop Linter</span><span class="badge badge-emerald">Deterministic Gate</span></div>
+            <p style="font-size:13px;color:var(--ink-secondary);margin:0 0 10px;">
+              Test any draft against AI clichés, your Brand DNA banned terms, cold-email word ceilings, and community safety rules.
+            </p>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
+              <button type="button" class="chip" data-lint-preset="slop">Load AI Slop Sample</button>
+              <button type="button" class="chip" data-lint-preset="clean">Load Clean Founder Copy</button>
+              <button type="button" class="chip" data-lint-preset="long_email">Load Bloated Cold Email</button>
+            </div>
+            <label for="voice-sandbox-input" class="sr-only">Draft copy to check</label>
+            <textarea id="voice-sandbox-input" class="textarea-box" style="min-height:130px;">In today's fast-paced digital landscape, let's delve into how to supercharge your game-changing workflow. It's not just software. No stress, no friction, no limits.</textarea>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;">
+              <select id="voice-sandbox-channel" class="dash-select" style="max-width:none;">
+                <option value="seo">SEO / Landing</option>
+                <option value="cold_email">Cold Email (&le;75w)</option>
+                <option value="reddit">Reddit (Manual Copy &amp; Open)</option>
+              </select>
+              <div style="display:flex;gap:6px;">
+                <button type="button" id="voice-deslop-btn" class="btn btn-ghost btn-sm">1-Click De-Slop</button>
+                <button type="button" id="voice-sandbox-btn" class="btn btn-dark btn-sm">Run Gate Check</button>
+              </div>
+            </div>
+            <div id="voice-sandbox-result" style="margin-top:14px;"></div>
+          </div>
+
+          <div class="card-box">
+            <div class="cell-kicker"><span>Founder Voice Sample &amp; Learned Constraints</span><span id="voice-profile-badge" class="badge badge-neutral">Self-Learning</span></div>
+            <form id="voice-learn-form" style="margin-bottom:12px;">
+              <label for="voice-sample-input" class="field-label">Paste 1-3 real founder posts or emails to match cadence</label>
+              <textarea id="voice-sample-input" class="field-input" rows="3" placeholder="Paste your actual changelog note, LinkedIn post, or customer email..."></textarea>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;">
+                <span id="voice-cadence-summary" class="mono" style="font-size:11px;color:var(--ink-muted);">No voice sample ingested yet</span>
+                <button type="submit" class="btn btn-dark btn-xs">Extract Cadence</button>
+              </div>
+            </form>
+            <div id="learned-rules-body"></div>
+          </div>
         </div>
       </div>
     </section>
@@ -296,6 +363,32 @@
       </div>
     </section>
   </main>
+
+  <!-- ZERO-LOGIN CLIENT REVIEW & EXECUTIVE PROOF MODAL -->
+  <div id="review-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="review-modal-title">
+    <div class="modal-card" style="width:min(520px, 100%);">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <div>
+          <span class="badge badge-ship" style="margin-bottom:6px;">Zero-Login Client Portal &middot; White-Label Ready</span>
+          <h3 id="review-modal-title" style="font-size:21px;">Share Client Review Link</h3>
+        </div>
+        <button type="button" id="review-modal-close" class="btn btn-ghost btn-sm">Close</button>
+      </div>
+      <p style="font-size:13.5px;color:var(--ink-muted);margin:0 0 14px;">
+        Send pending deliverables to a founder, executive, or agency client. They can approve or request edits in 30 seconds from any device without creating an account.
+      </p>
+      <form id="review-link-form">
+        <div class="field-group">
+          <label class="field-label" for="review-agency-input">Brand / Agency Display Name (Optional White-Label)</label>
+          <input id="review-agency-input" class="field-input" placeholder="e.g. Acme Growth Partners (or leave blank for Marqit)" />
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+          <button type="submit" class="btn btn-dark btn-sm">Mint Zero-Login Review Link &rarr;</button>
+        </div>
+      </form>
+      <div id="review-link-output" class="hidden" style="margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--status-ok-bg);border:1px solid var(--status-ok-border);"></div>
+    </div>
+  </div>
 
   <!-- BYOK AI KEY MODAL (BROWSER SESSION ONLY — $0 MARKUP) -->
   <div id="byok-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="byok-modal-title">

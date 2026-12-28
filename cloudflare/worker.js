@@ -952,11 +952,23 @@ async function buildSkillCard(slug, dna, auditContext, impactRank = 5, byok = nu
       ],
     };
     preview_markdown = `\`\`\`json\n${JSON.stringify(graph, null, 2)}\n\`\`\``;
-  } else if (slug === "comparison-page-builder" || slug === "programmatic-seo-factory") {
-    title = `Draft '${brand} vs ${comp}' Comparison Page + Schema`;
-    summary = "Answer-first comparison page with verified feature differences and honest 'stay with X if' guidance.";
-    trigger_reason = `High-intent buyer prompts frequently compare ${brand} against ${comp} in ChatGPT and Perplexity.`;
-    preview_markdown = `# ${brand} vs ${comp}: Clear Trade-Offs for Buyers\n\n> **Direct Answer:** Choose ${brand} (\`${domain}\`) if you want ${dna.one_liner.toLowerCase()} Stay with ${comp} if your team relies on their existing legacy add-ons.\n\n## Side-by-Side Comparison\n| Evaluation Axis | ${brand} | ${comp} |\n| :--- | :--- | :--- |\n| Core Positioning | ${dna.one_liner} | Legacy workflow suite |\n| Target Buyer | ${dna.icp_summary} | Generalist teams |\n| Stack Compatibility | ${(dna.detected_stack || ["Web"]).join(", ")} | Confirm on vendor docs |\n| Proof & Verification | Grounded in live site & public claims | Verify directly with vendor |\n\n## When ${brand} Is the Better Fit\n- You want faster time-to-value from a single URL baseline without heavy consulting setup.\n- Your buyers search in ChatGPT, Perplexity, and Google and expect factual side-by-side proof.\n\n## When to Stay With ${comp}\n- Your current process is deeply tied to custom scripts built exclusively for ${comp}.`;
+  } else if (slug === "comparison-page-builder" || slug === "programmatic-seo-factory" || slug === "competitor-dossier") {
+    const compProf = (dna.competitor_profiles && dna.competitor_profiles[0]) || null;
+    const compName = compProf ? compProf.brand_name : comp;
+    const compDom = compProf ? compProf.domain : "vendor site";
+    const compPos = compProf ? compProf.one_liner : "Legacy workflow suite";
+    const compStack = compProf ? (compProf.stack || []).join(", ") : "Confirm on vendor docs";
+    const compAeo = compProf ? `${compProf.aeo_score ?? "BLOCK"}/100 (llms.txt ${compProf.llms_txt_present ? "Live" : "Missing"})` : "Run Competitor Crawl in Brand DNA to verify";
+    title = slug === "competitor-dossier"
+      ? `Live Competitive Dossier: ${brand} vs ${compName}`
+      : `Draft '${brand} vs ${compName}' Comparison Page + Schema`;
+    summary = compProf
+      ? `Grounded in live crawl of ${compDom} (${compProf.crawled_at.slice(0, 10)}) with honest 'stay with ${compName} if' trade-offs.`
+      : "Answer-first comparison page with verified feature differences and honest 'stay with X if' guidance.";
+    trigger_reason = compProf
+      ? `Grounded in live crawled observations of ${compDom} (AEO ${compProf.aeo_score ?? "BLOCK"}, SEO ${compProf.seo_score}).`
+      : `High-intent buyer prompts frequently compare ${brand} against ${compName} in ChatGPT and Perplexity.`;
+    preview_markdown = `# ${brand} vs ${compName}: Verified Trade-Offs for Buyers\n\n> **Direct Answer:** Choose ${brand} (\`${domain}\`) if you want ${dna.one_liner.toLowerCase()} Stay with ${compName} (\`${compDom}\`) if your team specifically depends on their existing ecosystem.\n\n## Observed Side-by-Side Matrix\n| Evaluation Axis | ${brand} (\`${domain}\`) | ${compName} (\`${compDom}\`) |\n| :--- | :--- | :--- |\n| Observed Positioning | ${dna.one_liner} | ${compPos} |\n| Target Buyer | ${dna.icp_summary} | Compare against ${compName} docs |\n| Observed Tech Stack | ${(dna.detected_stack || ["Web"]).join(", ")} | ${compStack} |\n| AI Search Readiness | ${aeo.technical_score ?? "--"}/100 (llms.txt ${aeo.llms_txt_present ? "Live" : "Staged"}) | ${compAeo} |\n\n## When ${brand} Is the Better Fit\n- You want faster time-to-value from a single URL baseline without consulting setup.\n- Your buyers evaluate tools inside ChatGPT, Perplexity, and Google and expect factual side-by-side proof.\n\n## When to Stay With ${compName}\n- Your workflows rely on custom integrations built strictly around ${compName}.`;
   } else if (slug === "creator-brief-builder" || slug === "ugc-ad-gate-producer") {
     title = `Launch 3-Hook Creator & UGC Brief for ${brand}`;
     summary = "Voice-respecting creator brief with 3-second hooks, UTM tracking, and mandatory FTC #ad disclosure.";
@@ -999,11 +1011,18 @@ async function buildSkillCard(slug, dna, auditContext, impactRank = 5, byok = nu
   // Optional BYOK live synthesis enhancement!
   if (byok && byok.apiKey && byok.provider) {
     try {
+      const learnedRulesStr = (dna.learned_rules || []).map((r) => `- ${r.rule || r}`).join("\n");
+      const voiceCadence = dna.voice_profile
+        ? `Founder voice profile: avg ${dna.voice_profile.avg_sentence_words} words/sentence, tone=${dna.voice_profile.style_label}, signature words: ${(dna.voice_profile.signature_words || []).join(", ")}`
+        : "";
+      const compNotes = (dna.competitor_profiles || [])
+        .map((c) => `${c.brand_name} (${c.domain}): "${c.one_liner}" [AEO ${c.aeo_score ?? "BLOCK"}, stack: ${(c.stack || []).join("/")}]`)
+        .join(" | ");
       const llmRes = await callByokProvider(
         byok.provider,
         byok.apiKey,
-        `You are Marqit's specialist growth operator for ${brand} (${domain}). Write concise, specific, concrete Markdown output for the skill "${def.name}" (${def.routing_desc}). NEVER use AI clichés (${(dna.banned_terms || []).join(", ")}, "delve", "supercharge", "game-changing", "in today's fast-paced"). Never invent customer counts or fake percentages. Keep under 320 words.`,
-        `Brand DNA:\n- Brand: ${brand} (${domain})\n- Category: ${dna.category}\n- One-liner: ${dna.one_liner}\n- ICP: ${dna.icp_summary}\n- Competitors: ${(dna.competitors || []).map((c) => c.name).join(", ")}\n- Verified Claims: ${(dna.verified_claims || []).map((c) => c.statement).join(" | ") || "None provided — do not fabricate numbers"}\n- Technical findings: ${(seo.findings || []).map((f) => f.title).join("; ") || "None"}\n\nProduce the ready-to-approve deliverable now.`,
+        `You are Marqit's specialist growth operator for ${brand} (${domain}). Write concise, specific, concrete Markdown output for the skill "${def.name}" (${def.routing_desc}). NEVER use AI clichés (${(dna.banned_terms || []).join(", ")}, "delve", "supercharge", "game-changing", "in today's fast-paced"). ${voiceCadence} Strictly honor these operator-learned constraints:\n${learnedRulesStr || "- None yet"}\nNever invent customer counts or fake percentages. Keep under 320 words.`,
+        `Brand DNA:\n- Brand: ${brand} (${domain})\n- Category: ${dna.category}\n- One-liner: ${dna.one_liner}\n- ICP: ${dna.icp_summary}\n- Competitors: ${(dna.competitors || []).map((c) => c.name).join(", ")}\n- Live-Crawled Competitor Intel: ${compNotes || "None crawled yet"}\n- Verified Claims: ${(dna.verified_claims || []).map((c) => c.statement).join(" | ") || "None provided — do not fabricate numbers"}\n- Technical findings: ${(seo.findings || []).map((f) => f.title).join("; ") || "None"}\n\nProduce the ready-to-approve deliverable now.`,
         { maxTokens: 650 }
       );
       if (llmRes && llmRes.content && llmRes.content.trim().length > 40) {
@@ -1333,26 +1352,37 @@ async function runInstantAudit(env, session, rawUrl, opts = {}) {
   const now = new Date().toISOString();
   const workspaceId = existingSummary ? existingSummary.id : crypto.randomUUID();
 
+  const prevWs = (await kvGetJson(env, `ws:${workspaceId}`)) || {};
+  const prevDna = prevWs.brand_dna || {};
+  const preserveEdits = Boolean(opts.preserveEdits && prevDna.domain === domain);
+
   const brandDna = {
     workspace_id: workspaceId,
     version: existingSummary ? (existingSummary.version || 1) + 1 : 1,
-    brand_name: meta.brandName,
+    brand_name: preserveEdits && prevDna.brand_name ? prevDna.brand_name : meta.brandName,
     domain,
-    one_liner: oneLiner,
-    category: meta.category,
+    one_liner: preserveEdits && prevDna.one_liner ? prevDna.one_liner : oneLiner,
+    category: preserveEdits && prevDna.category ? prevDna.category : meta.category,
     business_model: meta.category === "E-Commerce" ? "ecommerce" : "b2b_saas",
     visual_tokens: {
       primary_hex: meta.primaryHex,
       favicon_url: meta.faviconUrl,
       og_image: meta.ogImage,
     },
-    icp_summary: `Founders, growth leads, and buyers evaluating ${meta.brandName} (${domain}).`,
+    icp_summary: preserveEdits && prevDna.icp_summary ? prevDna.icp_summary : `Founders, growth leads, and buyers evaluating ${meta.brandName} (${domain}).`,
     value_props: [oneLiner],
-    voice_attributes: ["Direct", "Evidence-first", "Zero hype"],
-    banned_terms: ["delve", "supercharge", "game-changing", "revolutionary", "unleash", "tapestry"],
-    competitors: [{ name: meta.category === "Developer Tools" ? "legacy enterprise dev suites" : "legacy point tools" }],
+    voice_attributes: prevDna.voice_attributes || ["Direct", "Evidence-first", "Zero hype"],
+    voice_profile: prevDna.voice_profile || null,
+    banned_terms: prevDna.banned_terms || ["delve", "supercharge", "game-changing", "revolutionary", "unleash", "tapestry"],
+    learned_rules: prevDna.learned_rules || [],
+    competitors: prevDna.competitors?.length
+      ? prevDna.competitors
+      : [{ name: meta.category === "Developer Tools" ? "legacy enterprise dev suites" : "legacy point tools" }],
+    competitor_profiles: prevDna.competitor_profiles || [],
     detected_stack: meta.stack,
-    verified_claims: meta.h1 ? [{ statement: `Observed homepage headline on ${domain}: "${meta.h1.slice(0, 120)}"` }] : [],
+    verified_claims: prevDna.verified_claims?.length
+      ? prevDna.verified_claims
+      : (meta.h1 ? [{ statement: `Observed homepage headline on ${domain}: "${meta.h1.slice(0, 120)}"` }] : []),
     docs_ready: 8,
     updated_at: now,
   };
@@ -1403,7 +1433,6 @@ async function runInstantAudit(env, session, rawUrl, opts = {}) {
     status: "not_generated_yet",
   };
 
-  const prevWs = (await kvGetJson(env, `ws:${workspaceId}`)) || {};
   const customCreators = (prevWs.latest_audit?.matched_creators || []).filter((c) => c.custom_added);
   const matchedCreators = [...customCreators, ...buildStarterCreators(brandDna.category)];
 
@@ -1509,11 +1538,39 @@ async function runInstantAudit(env, session, rawUrl, opts = {}) {
     public_report_url: publicShareUrl,
   };
 
+  const prevHistory = Array.isArray(prevWs.audit_history) ? prevWs.audit_history : [];
+  const shippedCount = (prevWs.action_cards || []).filter((c) => c.state === "executed" || c.state === "approved_grace_buffer").length;
+  const historyPoint = {
+    timestamp: now,
+    aeo_score: aeoTechScore ?? 0,
+    seo_score: seoScore,
+    gtm_score: gtmScore,
+    live_citation_pct: prevWs.latest_audit?.aeo?.live_citation_pct ?? null,
+    pages_crawled: crawledPages.length,
+    llms_txt_present: llmsTxtPresent,
+    spf_present: dnsReport.spf_present,
+    dmarc_present: dnsReport.dmarc_present,
+    verdict: aeoVerdict,
+    shipped_count: shippedCount,
+  };
+  const auditHistory = [historyPoint, ...prevHistory].slice(0, 20);
+  const prevPt = prevHistory[0] || null;
+  const auditDelta = prevPt
+    ? {
+        aeo_delta: (historyPoint.aeo_score ?? 0) - (prevPt.aeo_score ?? 0),
+        seo_delta: historyPoint.seo_score - prevPt.seo_score,
+        gtm_delta: historyPoint.gtm_score - prevPt.gtm_score,
+        compared_to: prevPt.timestamp,
+      }
+    : null;
+
   const wsData = {
     workspace_id: workspaceId,
     owner_sid: session.sid,
     brand_dna: brandDna,
     latest_audit: bundle,
+    audit_history: auditHistory,
+    audit_delta: auditDelta,
     policy: prevWs.policy || {
       workspace_id: workspaceId,
       default_level: "L1_Copilot",
@@ -1527,12 +1584,13 @@ async function runInstantAudit(env, session, rawUrl, opts = {}) {
       available_formatted: "$2.0000",
     },
     thermal_receipt: thermalReceipt,
-    action_cards: cards,
+    action_cards: preserveEdits && prevWs.action_cards?.length ? prevWs.action_cards : cards,
     receipts: prevWs.receipts || [],
     blueprints: prevWs.blueprints || defaultBlueprints(now),
     contacts: prevWs.contacts || [],
     dnc: prevWs.dnc || [],
     creator_deals: prevWs.creator_deals || [],
+    review_links: prevWs.review_links || [],
     escrow_summary: prevWs.escrow_summary || {
       brand_wallet_cents: 500000,
       deal_escrow_cents: 0,
@@ -1647,6 +1705,160 @@ async function appendReceipt(ws, card, actor = "founder_console") {
   return receipt;
 }
 
+// ---- Live SSRF-Safe Competitor Crawler & Founder Voice Cadence Analyzer ----
+async function crawlCompetitorLive(rawUrl) {
+  const parsed = normalizeAndCheckUrl(rawUrl);
+  if (parsed.error) throw new Error(parsed.error);
+  const { url, domain, origin } = parsed;
+  const fetchOpts = {
+    redirect: "follow",
+    headers: { "User-Agent": "Marqit-Bot/1.0 (+https://marqit.si)", Accept: "text/html,text/plain;q=0.9,*/*;q=0.8" },
+  };
+  const safeFetch = async (u, ms = 3600) => {
+    try {
+      const r = await fetch(u, { ...fetchOpts, signal: AbortSignal.timeout(ms) });
+      if (!r.ok) return { ok: false, text: "" };
+      return { ok: true, text: (await r.text()).slice(0, 140000) };
+    } catch {
+      return { ok: false, text: "" };
+    }
+  };
+  const [home, robots, llms] = await Promise.all([
+    safeFetch(url, 4000),
+    safeFetch(`${origin}/robots.txt`, 2500),
+    safeFetch(`${origin}/llms.txt`, 2500),
+  ]);
+  const html = home.ok ? home.text : `<html><head><title>${domain}</title></head><body><h1>${domain}</h1></body></html>`;
+  const meta = parseHtmlMetadata(html, domain, origin);
+  const bots = evaluateRobotsMatrix(robots.ok ? robots.text : null);
+  const blockedSearch = bots.filter((b) => b.class === "search_discovery" && !b.allowed).length;
+  const llmsPresent = llms.ok && llms.text.trim().length > 20 && !/^<!doctype html/i.test(llms.text.trim());
+
+  let aeoScore = 54 + (blockedSearch === 0 ? 16 : 0) + (meta.validJsonLd > 0 ? 10 : 0) + (llmsPresent ? 10 : 0) + (meta.words >= 120 ? 10 : 0);
+  if (blockedSearch > 0) aeoScore = Math.min(aeoScore, 59);
+  let seoScore = 100 - (!meta.title ? 14 : 0) - (!meta.description ? 12 : 0) - (!meta.canonical ? 8 : 0) - (meta.validJsonLd === 0 ? 10 : 0) - (meta.h1Count === 0 ? 10 : 0);
+
+  return {
+    domain,
+    brand_name: meta.brandName,
+    one_liner: meta.description || meta.h1 || `${meta.brandName} (${domain})`,
+    category: meta.category,
+    stack: meta.stack,
+    aeo_score: Math.max(20, Math.min(100, aeoScore)),
+    seo_score: Math.max(25, Math.min(100, seoScore)),
+    llms_txt_present: llmsPresent,
+    search_bots_blocked: blockedSearch,
+    live_fetched: home.ok,
+    crawled_at: new Date().toISOString(),
+  };
+}
+
+function analyzeFounderVoice(sampleText) {
+  const clean = String(sampleText || "").trim();
+  if (clean.length < 30) throw new Error("Paste at least 30 characters of real founder writing.");
+  const sentences = clean.split(/[.!?]+/).map((s) => s.trim()).filter((s) => s.length > 3);
+  const words = clean.split(/\s+/).filter(Boolean);
+  const avgSentWords = sentences.length ? Math.round(words.length / sentences.length) : words.length;
+  const stop = new Set(["the", "and", "for", "that", "with", "this", "from", "your", "have", "are", "you", "our", "not", "but", "was", "were", "they", "what", "when", "will", "just", "into", "about", "more", "than", "also", "been", "their", "them"]);
+  const freq = {};
+  for (const raw of words) {
+    const w = raw.toLowerCase().replace(/[^a-z0-9-]/g, "");
+    if (w.length >= 4 && !stop.has(w)) freq[w] = (freq[w] || 0) + 1;
+  }
+  const signatureWords = Object.entries(freq)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([w]) => w);
+  const hasQuestions = (clean.match(/\?/g) || []).length > 0;
+  const hasNumbers = /\d/.test(clean);
+  const styleLabel =
+    avgSentWords <= 14
+      ? "Punchy & Direct"
+      : avgSentWords <= 22
+        ? "Crisp Technical Editorial"
+        : "Detailed Analytical";
+  return {
+    style_label: styleLabel,
+    avg_sentence_words: avgSentWords,
+    sample_word_count: words.length,
+    uses_numbers: hasNumbers,
+    uses_questions: hasQuestions,
+    signature_words: signatureWords,
+    updated_at: new Date().toISOString(),
+  };
+}
+
+function buildGithubActionYaml(domain) {
+  return `name: Marqit AEO & SEO Gate
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  marqit-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run live Marqit AEO & SEO check for ${domain}
+        run: |
+          RESP=$(curl -sS -X POST https://marqit.si/api/audit/instant \\
+            -H "Content-Type: application/json" \\
+            -d '{"url":"https://${domain}/"}')
+          echo "$RESP" | jq '{domain, verdict: .aeo.verdict, aeo: .aeo.technical_score, seo: .seo.seo_score, spf: .dns.spf_present, dmarc: .dns.dmarc_present}'
+          VERDICT=$(echo "$RESP" | jq -r '.aeo.verdict')
+          if [ "$VERDICT" = "BLOCK" ]; then
+            echo "::error::Marqit AEO Gate BLOCKED due to critical crawler or noindex veto!"
+            exit 1
+          fi
+`;
+}
+
+// ---- Dynamic Vector Social Scorecard SVG (/og/<domain>.svg) ----
+function renderOgScorecardSvg(snap) {
+  const aeo = snap.aeo?.technical_score != null ? String(snap.aeo.technical_score) : "BLK";
+  const seo = String(snap.seo?.seo_score ?? "--");
+  const gtm = String(snap.seo?.gtm_score ?? "--");
+  const spf = snap.dns?.spf_present ? "SPF PASS" : "SPF MISSING";
+  const dmarc = snap.dns?.dmarc_present ? "DMARC PASS" : "DMARC MISSING";
+  const llms = snap.aeo?.llms_txt_present ? "/llms.txt LIVE" : "/llms.txt MISSING";
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="prism" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ffcf5a"/><stop offset="25%" stop-color="#7dffa8"/><stop offset="50%" stop-color="#5ad7ff"/><stop offset="75%" stop-color="#9b7bff"/><stop offset="100%" stop-color="#ff6fd8"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="#F7F7F5"/>
+  <rect x="44" y="44" width="1112" height="542" rx="28" fill="#FFFFFF" stroke="#E5E5E0" stroke-width="2"/>
+  <rect x="44" y="578" width="1112" height="8" rx="4" fill="url(#prism)"/>
+  <rect x="86" y="88" width="38" height="38" rx="10" fill="#111111"/>
+  <path d="M96 116V100L105 110L115 98" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <circle cx="115" cy="98" r="3.2" fill="#7DFFA8"/>
+  <text x="138" y="115" font-family="Inter,system-ui,sans-serif" font-size="24" font-weight="600" fill="#111111">Marqit</text>
+  <text x="1114" y="114" text-anchor="end" font-family="ui-monospace,Menlo,monospace" font-size="16" fill="#767676">PUBLIC AI SEARCH &amp; GTM REPORT</text>
+  <text x="86" y="202" font-family="Inter,system-ui,sans-serif" font-size="52" font-weight="600" fill="#111111">${escHtml(String(snap.brand_name || snap.domain).slice(0, 28))}</text>
+  <text x="86" y="246" font-family="ui-monospace,Menlo,monospace" font-size="22" fill="#767676">${escHtml(snap.domain)} · ${escHtml(snap.category || "SaaS")}</text>
+
+  <rect x="86" y="294" width="320" height="176" rx="18" fill="#F7F7F5" stroke="#E5E5E0"/>
+  <text x="112" y="332" font-family="ui-monospace,Menlo,monospace" font-size="15" fill="#767676">AI SEARCH (AEO)</text>
+  <text x="112" y="408" font-family="Inter,system-ui,sans-serif" font-size="72" font-weight="600" fill="#111111">${escHtml(aeo)}</text>
+  <text x="220" y="408" font-family="ui-monospace,Menlo,monospace" font-size="22" fill="#767676">/100</text>
+  <text x="112" y="446" font-family="ui-monospace,Menlo,monospace" font-size="14" fill="#157A45">${escHtml(llms)}</text>
+
+  <rect x="440" y="294" width="320" height="176" rx="18" fill="#F7F7F5" stroke="#E5E5E0"/>
+  <text x="466" y="332" font-family="ui-monospace,Menlo,monospace" font-size="15" fill="#767676">TECHNICAL SEO</text>
+  <text x="466" y="408" font-family="Inter,system-ui,sans-serif" font-size="72" font-weight="600" fill="#111111">${escHtml(seo)}</text>
+  <text x="574" y="408" font-family="ui-monospace,Menlo,monospace" font-size="22" fill="#767676">/100</text>
+  <text x="466" y="446" font-family="ui-monospace,Menlo,monospace" font-size="14" fill="#4A4A4A">${escHtml(String(snap.seo?.pages_crawled || 1))} page(s) · ${escHtml(String(snap.seo?.ttfb_ms || 0))}ms TTFB</text>
+
+  <rect x="794" y="294" width="320" height="176" rx="18" fill="#111111"/>
+  <text x="820" y="332" font-family="ui-monospace,Menlo,monospace" font-size="15" fill="#9A9A9A">GTM &amp; EMAIL DNS</text>
+  <text x="820" y="408" font-family="Inter,system-ui,sans-serif" font-size="72" font-weight="600" fill="#FFFFFF">${escHtml(gtm)}</text>
+  <text x="928" y="408" font-family="ui-monospace,Menlo,monospace" font-size="22" fill="#9A9A9A">/100</text>
+  <text x="820" y="446" font-family="ui-monospace,Menlo,monospace" font-size="14" fill="#7DFFA8">${escHtml(spf)} · ${escHtml(dmarc)}</text>
+
+  <text x="86" y="534" font-family="ui-monospace,Menlo,monospace" font-size="16" fill="#767676">Audit your domain free at marqit.si · 0% markup · Honest measured telemetry</text>
+</svg>`;
+}
+
 // ---- Standalone Shareable Public Audit Report HTML (/audit/<domain>) ----
 function renderPublicAuditHtml(snap) {
   const bots = snap.aeo?.bot_matrix || [];
@@ -1654,6 +1866,7 @@ function renderPublicAuditHtml(snap) {
   const score = snap.aeo?.technical_score != null ? `${snap.aeo.technical_score}/100` : "BLOCKED";
   const ogTitle = `${snap.brand_name} AI Search & GTM Report (${score}) | Marqit`;
   const ogDesc = `Technical AEO ${score} · Technical SEO ${snap.seo?.seo_score}/100 · /llms.txt ${snap.aeo?.llms_txt_present ? "Live" : "Missing"} · SPF/DMARC checked on ${snap.domain}.`;
+  const ogImg = `${PUBLIC_BASE_URL}/og/${encodeURIComponent(snap.domain)}.svg`;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -1663,7 +1876,9 @@ function renderPublicAuditHtml(snap) {
   <meta name="description" content="${escHtml(ogDesc)}" />
   <meta property="og:title" content="${escHtml(ogTitle)}" />
   <meta property="og:description" content="${escHtml(ogDesc)}" />
+  <meta property="og:image" content="${escHtml(ogImg)}" />
   <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
@@ -1721,7 +1936,10 @@ function renderPublicAuditHtml(snap) {
       <div class="card-box">
         <div class="cell-kicker"><span>Ready-to-Merge /llms.txt Manifest</span><span class="badge badge-emerald">Copy &amp; Ship</span></div>
         <pre class="code-diff" style="margin:0 0 14px;">${escHtml(snap.aeo?.generated_llms_txt || "")}</pre>
-        <a href="/?audit=${encodeURIComponent(snap.domain)}#hero-url" class="btn btn-prism">Open Full Interactive Fix Workspace &rarr;</a>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <a href="/?audit=${encodeURIComponent(snap.domain)}#hero-url" class="btn btn-prism">Open Full Interactive Fix Workspace &rarr;</a>
+          <a href="${escHtml(ogImg)}" target="_blank" class="btn btn-ghost btn-sm">View SVG Scorecard &nearr;</a>
+        </div>
       </div>
     </div>
   </main>
@@ -1729,8 +1947,11 @@ function renderPublicAuditHtml(snap) {
 </html>`;
 }
 
-// ---- Standalone Shareable Creator Brief Page (/brief/<token>) ----
-function renderPublicBriefHtml(brief) {
+// ---- Interactive Two-Way Creator Brief Portal (/brief/<token>) ----
+function renderPublicBriefHtml(brief, token) {
+  const isPaid = brief.status === "paid";
+  const isFtcDone = brief.status === "ftc_verified" || isPaid;
+  const isAccepted = brief.status === "brief_sent" || isFtcDone;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -1746,34 +1967,239 @@ function renderPublicBriefHtml(brief) {
         <svg class="brand-svg" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#111111"/><path d="M8.5 23V11.5L15.5 19L23.5 10" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M23.5 15V23" stroke="#FFFFFF" stroke-opacity="0.42" stroke-width="2.4" stroke-linecap="round" fill="none"/><circle cx="23.5" cy="10" r="2.6" fill="#7DFFA8"/></svg>
         <span>Marqit Brief</span>
       </a>
-      <span class="badge badge-ship">0% Escrow Fee &middot; Funds Locked</span>
+      <span id="brief-status-pill" class="badge ${isFtcDone ? "badge-ship" : "badge-amber"}">${escHtml(brief.status.toUpperCase())} &middot; 0% Fee</span>
     </div>
   </header>
-  <main class="container" style="max-width:780px;padding:48px 0 72px;">
-    <div class="eyebrow">Creator Campaign Brief &middot; ${escHtml(brief.channel)}</div>
+  <main class="container" style="max-width:780px;padding:44px 0 72px;">
+    <div class="eyebrow">Two-Way Creator Brief &middot; Zero Login Required</div>
     <h1 style="font-size:clamp(1.9rem,3.4vw,2.75rem);line-height:1.08;margin-bottom:10px;">${escHtml(brief.brand_name)} <span class="g">&times; ${escHtml(brief.creator_name)}</span></h1>
     <p style="color:var(--ink-muted);margin:0 0 24px;">${escHtml(brief.core_why)}</p>
 
     <div class="card-box" style="margin-bottom:18px;">
-      <div class="cell-kicker"><span>Deal Terms &amp; Tracking</span><span class="badge badge-emerald">$${(brief.agreed_total_cents / 100).toFixed(0)} Payout (0% Fee)</span></div>
+      <div class="cell-kicker"><span>Deal Terms &amp; Tracking</span><span class="badge badge-emerald">$${(brief.agreed_total_cents / 100).toFixed(0)} Payout (0% Platform Fee)</span></div>
       <div class="mono" style="font-size:12.5px;display:grid;gap:8px;">
-        <div class="receipt-row"><span>Creator Handle</span><strong>${escHtml(brief.creator_handle)}</strong></div>
+        <div class="receipt-row"><span>Creator Handle</span><strong>${escHtml(brief.creator_handle)} (${escHtml(brief.channel)})</strong></div>
         <div class="receipt-row"><span>Tracked Shortlink</span><strong>${PUBLIC_BASE_URL}/r/${escHtml(brief.short_code)}</strong></div>
         <div class="receipt-row"><span>Unique Promo Code</span><strong>${escHtml(brief.promo_code)}</strong></div>
-        <div class="receipt-row" style="border-bottom:none;"><span>Escrow Status</span><strong style="color:var(--status-ok);">${escHtml(brief.status.toUpperCase())}</strong></div>
+        <div class="receipt-row" style="border-bottom:none;"><span>Escrow Status</span><strong id="brief-status-text" style="color:var(--status-ok);">${escHtml(brief.status.toUpperCase())}</strong></div>
       </div>
+      ${!isAccepted ? `<div style="margin-top:14px;"><button type="button" id="accept-brief-btn" class="btn btn-dark">Accept Brief &amp; Lock $${(brief.agreed_total_cents / 100).toFixed(0)} Scope &check;</button></div>` : ""}
     </div>
 
     <div class="card-box" style="margin-bottom:18px;">
-      <div class="cell-kicker"><span>Optional 3-Second Hooks (Keep Your Voice)</span><span class="badge badge-neutral">Tested Angles</span></div>
+      <div class="cell-kicker"><span>Suggested 3-Second Hooks (Keep Your Voice)</span><span class="badge badge-neutral">Tested Angles</span></div>
       ${(brief.hooks || []).map((h, i) => `
         <div style="padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg-canvas);margin-bottom:10px;">
           <div class="mono" style="font-size:11px;color:var(--ink-muted);">HOOK 0${i + 1} &middot; ${escHtml(h.angle || "Hook")}</div>
           <div style="font-size:14px;margin-top:3px;">"${escHtml(h.opening_3s)}"</div>
         </div>
       `).join("")}
-      <div style="margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--status-warn-bg);border:1px solid var(--status-warn-border);font-size:13px;color:var(--status-warn);">
-        <strong>FTC Disclosure Requirement:</strong> Include <code>#ad</code> or enable the platform's Paid Partnership tag above the fold so automated release verification clears your 0%-fee payout immediately.
+    </div>
+
+    <div class="card-box" id="proof-submit-card">
+      <div class="cell-kicker"><span>Submit Live Post &amp; Instant FTC #ad Check</span><span id="ftc-live-badge" class="badge ${isFtcDone ? "badge-ship" : "badge-amber"}">${isFtcDone ? "FTC Verified ✓" : "Include #ad above the fold"}</span></div>
+      ${isFtcDone ? `
+        <p style="margin:0;color:var(--status-ok);font-size:14px;"><strong>FTC Disclosure Verified &check;</strong> — Your post proof (${escHtml(brief.post_url || "recorded")}) cleared automated compliance and is queued for 0%-fee payout release.</p>
+      ` : `
+        <form id="creator-proof-form">
+          <div class="field-group">
+            <label class="field-label" for="cp-url">Published Post URL</label>
+            <input id="cp-url" class="field-input mono" type="url" placeholder="https://linkedin.com/posts/..." required />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="cp-caption">Post Caption / Description (Live FTC #ad Pre-Check)</label>
+            <textarea id="cp-caption" class="field-input" rows="3" placeholder="Paste your published caption including #ad or Paid Partnership..." required></textarea>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span id="cp-msg" class="mono" style="font-size:12px;color:var(--ink-muted);">Standard Stripe/ACH pass-through only · 0% Marqit fee</span>
+            <button type="submit" class="btn btn-dark">Submit Proof &amp; Verify FTC #ad &rarr;</button>
+          </div>
+        </form>
+      `}
+    </div>
+    <div style="text-align:center;margin-top:26px;font-size:12.5px;color:var(--ink-muted);">
+      Powered by <a href="/" style="text-decoration:underline;color:var(--ink-primary);">Marqit</a> &middot; Accept 0%-fee creator sponsorships
+    </div>
+  </main>
+  <script>
+    (() => {
+      const token = ${JSON.stringify(token)};
+      const acceptBtn = document.getElementById("accept-brief-btn");
+      acceptBtn?.addEventListener("click", async () => {
+        acceptBtn.disabled = true;
+        const r = await fetch("/api/public/brief/" + encodeURIComponent(token) + "/action", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "accept" })
+        });
+        if (r.ok) { location.reload(); }
+      });
+      const cap = document.getElementById("cp-caption");
+      const badge = document.getElementById("ftc-live-badge");
+      cap?.addEventListener("input", () => {
+        const ok = /(#ad\\b|#sponsored\\b|paid partnership)/i.test(cap.value);
+        badge.textContent = ok ? "FTC #ad Detected ✓" : "Missing #ad / Paid Partnership";
+        badge.className = "badge " + (ok ? "badge-ship" : "badge-amber");
+      });
+      document.getElementById("creator-proof-form")?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const msg = document.getElementById("cp-msg");
+        const r = await fetch("/api/public/brief/" + encodeURIComponent(token) + "/action", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "submit_proof", post_url: document.getElementById("cp-url").value.trim(), post_caption: cap.value }),
+        });
+        const d = await r.json();
+        if (!r.ok) { msg.textContent = d.error || "Verification failed"; msg.style.color = "var(--status-err)"; return; }
+        location.reload();
+      });
+    })();
+  </script>
+</body>
+</html>`;
+}
+
+// ---- Zero-Login Client Approval Portal (/review/<token>) ----
+function renderClientReviewHtml(reviewMeta, cards, token) {
+  const agency = reviewMeta.agency_name || "Marqit Client Portal";
+  const approvedCount = cards.filter((c) => c.state === "approved_grace_buffer" || c.state === "executed").length;
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Review &amp; Approve: ${escHtml(reviewMeta.brand_name)} | ${escHtml(agency)}</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="nav">
+    <div class="nav-inner">
+      <a href="/" class="brand-mark">
+        <svg class="brand-svg" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#111111"/><path d="M8.5 23V11.5L15.5 19L23.5 10" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M23.5 15V23" stroke="#FFFFFF" stroke-opacity="0.42" stroke-width="2.4" stroke-linecap="round" fill="none"/><circle cx="23.5" cy="10" r="2.6" fill="#7DFFA8"/></svg>
+        <span>${escHtml(agency)}</span>
+      </a>
+      <span class="badge badge-ship">${approvedCount} / ${cards.length} Approved &middot; Zero-Login Review</span>
+    </div>
+  </header>
+  <main class="container" style="max-width:860px;padding:44px 0 72px;">
+    <div class="eyebrow">Client Sign-Off Queue &middot; ${escHtml(reviewMeta.domain)}</div>
+    <h1 style="font-size:clamp(1.85rem,3.2vw,2.65rem);line-height:1.08;margin-bottom:8px;">Review queued deliverables for <span class="g">${escHtml(reviewMeta.brand_name)}</span></h1>
+    <p style="color:var(--ink-muted);margin:0 0 22px;">Approve ready items in one click or leave a quick edit note. Every approval mints a tamper-evident SHA-256 receipt.</p>
+
+    <div class="card-box" style="margin-bottom:20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 18px;">
+      <label class="mono" for="client-reviewer-name" style="font-size:12px;color:var(--ink-muted);">SIGNING AS:</label>
+      <input id="client-reviewer-name" class="dash-input" value="Client Reviewer" style="max-width:260px;" />
+      <span class="mono" style="font-size:11.5px;color:var(--ink-muted);">Recorded in workspace SHA-256 receipt chain</span>
+    </div>
+
+    <div id="review-cards-stack" style="display:flex;flex-direction:column;gap:16px;">
+      ${cards.map((c) => {
+        const done = c.state === "approved_grace_buffer" || c.state === "executed";
+        const isRej = c.state === "rejected";
+        return `
+        <article class="card-box" data-review-card="${escHtml(c.id)}">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <span class="badge badge-neutral">${escHtml(c.channel)}</span>
+              <span class="badge ${done ? "badge-ship" : isRej ? "badge-block" : "badge-amber"}" data-card-status="${escHtml(c.id)}">${done ? "APPROVED ✓" : isRej ? "EDIT REQUESTED" : "AWAITING REVIEW"}</span>
+              <span class="badge badge-emerald">Voice ${c.brand_voice_score}/100</span>
+            </div>
+            <span class="mono" style="font-size:11px;color:var(--ink-muted);">${escHtml(c.skill_slug)}</span>
+          </div>
+          <h3 style="font-size:19px;margin-bottom:6px;">${escHtml(c.title)}</h3>
+          <p style="font-size:13.5px;color:var(--ink-secondary);margin:0 0 12px;">${escHtml(c.summary)}</p>
+          <pre class="code-diff" style="margin:0 0 14px;max-height:240px;">${escHtml(c.preview_markdown.replace(/^```[a-z0-9_-]*\n?/gim, "").replace(/\n?```\s*$/gim, "").trim())}</pre>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <button type="button" class="btn btn-dark btn-sm" data-rev-act="approve" data-rev-id="${escHtml(c.id)}" ${done ? "disabled" : ""}>${done ? "Approved ✓" : "Approve Deliverable ✓"}</button>
+            <input type="text" class="dash-input" id="rev-note-${escHtml(c.id)}" placeholder="Optional feedback or change request..." style="flex:1;min-width:190px;" />
+            <button type="button" class="btn btn-ghost btn-sm" data-rev-act="request_edit" data-rev-id="${escHtml(c.id)}">Request Edit</button>
+          </div>
+          ${c.receipt_hash ? `<div class="mono" style="margin-top:10px;font-size:11px;color:var(--status-ok);">Receipt: ${escHtml(c.receipt_hash.slice(0, 24))}...</div>` : ""}
+        </article>`;
+      }).join("")}
+    </div>
+    <div style="text-align:center;margin-top:28px;font-size:12.5px;color:var(--ink-muted);">
+      Powered by <a href="/" style="text-decoration:underline;color:var(--ink-primary);">Marqit</a> &middot; Guardrailed GTM Autopilot
+    </div>
+  </main>
+  <script>
+    (() => {
+      const token = ${JSON.stringify(token)};
+      document.querySelectorAll("[data-rev-act]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const id = btn.dataset.revId;
+          const act = btn.dataset.revAct;
+          const note = document.getElementById("rev-note-" + id)?.value || "";
+          const name = document.getElementById("client-reviewer-name")?.value || "Client Reviewer";
+          btn.disabled = true;
+          const res = await fetch("/api/public/review/" + encodeURIComponent(token) + "/decision", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ card_id: id, action: act, note, client_name: name }),
+          });
+          if (res.ok) location.reload();
+          else btn.disabled = false;
+        });
+      });
+    })();
+  </script>
+</body>
+</html>`;
+}
+
+// ---- Printable White-Label Executive Proof Report (/report/<token>) ----
+function renderExecutiveReportHtml(rep) {
+  const hist = (rep.audit_history || []).slice().reverse();
+  const pts = hist.length >= 2
+    ? hist.map((h, i) => {
+        const x = Math.round((i / Math.max(1, hist.length - 1)) * 420 + 20);
+        const y = Math.round(110 - (Math.max(0, Math.min(100, h.aeo_score || 0)) * 0.9));
+        return `${x},${y}`;
+      }).join(" ")
+    : "20,55 440,55";
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Executive Proof Report: ${escHtml(rep.brand_name)} | ${escHtml(rep.agency_name || "Marqit")}</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <style>@media print { .no-print { display: none !important; } body { background: #fff; } .card-box { box-shadow: none; break-inside: avoid; } }</style>
+</head>
+<body>
+  <header class="nav no-print">
+    <div class="nav-inner">
+      <span class="brand-mark">${escHtml(rep.agency_name || "Marqit Executive Report")}</span>
+      <div class="nav-actions">
+        <button type="button" onclick="window.print()" class="btn btn-dark btn-sm">Print / Save PDF</button>
+        <a href="/dashboard" class="btn btn-ghost btn-sm">Back to Workspace</a>
+      </div>
+    </div>
+  </header>
+  <main class="container" style="max-width:920px;padding:42px 0 68px;">
+    <div class="eyebrow">Executive Growth Proof &middot; ${escHtml(rep.domain)} &middot; ${escHtml(rep.generated_at.slice(0, 10))}</div>
+    <h1 style="font-size:clamp(1.9rem,3.4vw,2.8rem);margin-bottom:8px;">${escHtml(rep.brand_name)} <span class="g">Performance &amp; Audit Proof</span></h1>
+    <p style="color:var(--ink-muted);margin:0 0 24px;">Prepared by ${escHtml(rep.agency_name || "Marqit")}. Every score and SHA-256 receipt below reflects verified live measurements at 0% platform data/escrow markup.</p>
+
+    <div class="kpi-grid" style="margin-bottom:20px;">
+      <div class="kpi-card"><div class="cell-kicker"><span>AEO Technical</span></div><div class="kpi-val">${escHtml(rep.latest_aeo ?? "--")}/100</div><div class="mono" style="font-size:11px;color:var(--ink-muted);">Live citations: ${rep.live_citation_pct != null ? `${rep.live_citation_pct}%` : "Keyless"}</div></div>
+      <div class="kpi-card"><div class="cell-kicker"><span>Technical SEO</span></div><div class="kpi-val">${escHtml(rep.latest_seo ?? "--")}/100</div><div class="mono" style="font-size:11px;color:var(--ink-muted);">SPF ${rep.dns?.spf_present ? "✓" : "✗"} · DMARC ${rep.dns?.dmarc_present ? "✓" : "✗"}</div></div>
+      <div class="kpi-card"><div class="cell-kicker"><span>Shipped Actions</span></div><div class="kpi-val">${escHtml(rep.shipped_count)}</div><div class="mono" style="font-size:11px;color:var(--ink-muted);">${escHtml(rep.receipts_count)} SHA-256 receipts</div></div>
+      <div class="kpi-card"><div class="cell-kicker"><span>Creator Payouts</span></div><div class="kpi-val">$${(Number(rep.creator_payable_cents || 0) / 100).toFixed(0)}</div><div class="mono" style="font-size:11px;color:var(--status-ok);">$0 platform markup (0%)</div></div>
+    </div>
+
+    <div class="split-2">
+      <div class="card-box">
+        <div class="cell-kicker"><span>Longitudinal AEO Score Trajectory (${hist.length} scans)</span></div>
+        <svg viewBox="0 0 460 130" style="width:100%;height:130px;background:var(--bg-canvas);border-radius:12px;border:1px solid var(--line);">
+          <polyline fill="none" stroke="#157A45" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="${pts}" />
+        </svg>
+        <div class="mono" style="font-size:11.5px;color:var(--ink-muted);margin-top:8px;">Tracked across re-audits from ${escHtml((hist[0]?.timestamp || rep.generated_at).slice(0, 10))} to ${escHtml(rep.generated_at.slice(0, 10))}.</div>
+      </div>
+      <div class="card-box">
+        <div class="cell-kicker"><span>Verified SHA-256 Action Receipts</span></div>
+        <div class="mono" style="font-size:11.5px;">
+          ${(rep.recent_receipts || []).map((r) => `<div class="receipt-row"><span>${escHtml(r.approver_actor)} (${escHtml(r.gate_verdict)})</span><code>${escHtml(r.receipt_hash.slice(0, 14))}</code></div>`).join("") || `<div style="color:var(--ink-muted);">Approve actions in the Queue to populate cryptographic receipts.</div>`}
+        </div>
       </div>
     </div>
   </main>
@@ -2005,7 +2431,88 @@ export default {
       }));
     }
 
-    // Public Shareable Creator Brief: GET /brief/<token>
+    // Dynamic Vector Scorecard SVG: GET /og/<domain>.svg
+    const ogSvgM = pathname.match(/^\/og\/([^/]+)\.svg$/);
+    if (method === "GET" && ogSvgM) {
+      const targetDomain = decodeURIComponent(ogSvgM[1]).toLowerCase().replace(/^www\./, "");
+      let snap = await kvGetJson(env, `pub_audit:${targetDomain}`);
+      if (!snap) {
+        const res = await runInstantAudit(env, session, targetDomain);
+        if (res.error) return new Response("Invalid domain", { status: 400 });
+        snap = await kvGetJson(env, `pub_audit:${res.bundle.domain}`);
+      }
+      if (!snap) return new Response("Not found", { status: 404 });
+      return new Response(renderOgScorecardSvg(snap), {
+        status: 200,
+        headers: { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "public, max-age=300" },
+      });
+    }
+
+    // Zero-Login Client Approval Portal: GET /review/<token>
+    const pubRevM = pathname.match(/^\/review\/([^/]+)$/);
+    if (method === "GET" && pubRevM) {
+      const token = decodeURIComponent(pubRevM[1]);
+      const rev = await kvGetJson(env, `pub_review:${token}`);
+      if (!rev) return new Response("Client review link not found or expired.", { status: 404 });
+      const ws = await kvGetJson(env, `ws:${rev.workspace_id}`);
+      if (!ws) return new Response("Workspace not found.", { status: 404 });
+      const allowed = new Set(rev.card_ids || []);
+      const cards = (ws.action_cards || []).filter((c) => allowed.has(c.id));
+      return new Response(renderClientReviewHtml(rev, cards, token), {
+        status: 200,
+        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+      });
+    }
+
+    // Zero-Login Client Portal Decision API
+    const pubRevActM = pathname.match(/^\/api\/public\/review\/([^/]+)\/decision$/);
+    if (method === "POST" && pubRevActM) {
+      const token = decodeURIComponent(pubRevActM[1]);
+      const rev = await kvGetJson(env, `pub_review:${token}`);
+      if (!rev) return jsonRes({ error: "Review link expired" }, 404);
+      const ws = await kvGetJson(env, `ws:${rev.workspace_id}`);
+      if (!ws) return jsonRes({ error: "Workspace not found" }, 404);
+      const body = await request.json();
+      if (!(rev.card_ids || []).includes(body.card_id)) {
+        return jsonRes({ error: "Card not included in this review link" }, 403);
+      }
+      const card = (ws.action_cards || []).find((c) => c.id === body.card_id);
+      if (!card) return jsonRes({ error: "Card not found" }, 404);
+      const clientName = String(body.client_name || "Client").slice(0, 48);
+      if (body.action === "approve") {
+        card.state = "approved_grace_buffer";
+        card.execute_after = new Date(Date.now() + (ws.policy?.grace_buffer_secs || 45) * 1000).toISOString();
+        await appendReceipt(ws, card, `client_portal:${clientName}`);
+      } else if (body.action === "request_edit") {
+        card.state = "rejected";
+        card.rejection_reason = `${clientName}: ${String(body.note || "Requested edits").slice(0, 180)}`;
+        if (body.note && String(body.note).trim().length >= 4) {
+          ws.brand_dna.learned_rules = [
+            { rule: `Client feedback: ${String(body.note).trim().slice(0, 140)}`, source: `client:${clientName}`, added_at: new Date().toISOString() },
+            ...(ws.brand_dna.learned_rules || []),
+          ].slice(0, 15);
+        }
+      } else {
+        return jsonRes({ error: "Invalid review action" }, 400);
+      }
+      card.updated_at = new Date().toISOString();
+      await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+      return jsonRes({ ok: true, card_id: card.id, state: card.state, receipt_hash: card.receipt_hash });
+    }
+
+    // Printable White-Label Executive Proof Report: GET /report/<token>
+    const pubRepM = pathname.match(/^\/report\/([^/]+)$/);
+    if (method === "GET" && pubRepM) {
+      const token = decodeURIComponent(pubRepM[1]);
+      const rep = await kvGetJson(env, `pub_report:${token}`);
+      if (!rep) return new Response("Executive report not found or expired.", { status: 404 });
+      return new Response(renderExecutiveReportHtml(rep), {
+        status: 200,
+        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+      });
+    }
+
+    // Public Shareable Creator Brief: GET /brief/<token> & Two-Way Actions
     const pubBriefM = pathname.match(/^\/brief\/([^/]+)$/);
     if (method === "GET" && pubBriefM) {
       const token = decodeURIComponent(pubBriefM[1]);
@@ -2013,10 +2520,47 @@ export default {
       if (!brief) {
         return new Response("Creator brief link not found or expired.", { status: 404 });
       }
-      return new Response(renderPublicBriefHtml(brief), {
+      return new Response(renderPublicBriefHtml(brief, token), {
         status: 200,
         headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
       });
+    }
+
+    const pubBriefActM = pathname.match(/^\/api\/public\/brief\/([^/]+)\/action$/);
+    if (method === "POST" && pubBriefActM) {
+      const token = decodeURIComponent(pubBriefActM[1]);
+      const brief = await kvGetJson(env, `pub_brief:${token}`);
+      if (!brief) return jsonRes({ error: "Brief link expired" }, 404);
+      const body = await request.json();
+      const ws = brief.workspace_id ? await kvGetJson(env, `ws:${brief.workspace_id}`) : null;
+      const deal = ws ? (ws.creator_deals || []).find((d) => d.id === brief.deal_id) : null;
+
+      if (body.action === "accept") {
+        brief.status = "brief_sent";
+        if (deal && deal.status === "booked") {
+          deal.status = "brief_sent";
+          deal.updated_at = new Date().toISOString();
+        }
+      } else if (body.action === "submit_proof") {
+        const caption = String(body.post_caption || "");
+        const postUrl = String(body.post_url || "").trim();
+        if (!/(#ad\b|#sponsored\b|paid partnership)/i.test(caption)) {
+          return jsonRes({ error: "FTC Disclosure Gate Blocked: include #ad, #sponsored, or Paid Partnership above the fold." }, 409);
+        }
+        brief.status = "ftc_verified";
+        brief.post_url = postUrl;
+        if (deal) {
+          deal.status = "ftc_verified";
+          deal.ftc_verified = true;
+          deal.post_url = postUrl;
+          deal.updated_at = new Date().toISOString();
+        }
+      } else {
+        return jsonRes({ error: "Unsupported creator brief action" }, 400);
+      }
+      await kvPutJson(env, `pub_brief:${token}`, brief, 86400 * 30);
+      if (ws) await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+      return jsonRes({ ok: true, status: brief.status });
     }
 
     // Shortlink redirect & RFC 8058 One-Click Unsubscribe
@@ -2098,20 +2642,128 @@ export default {
       return respond(jsonRes(ws));
     }
 
-    // Export Downloadable AEO Fix Kit JSON/Files
+    // Export Downloadable AEO Fix Kit JSON/Files + Ready-to-Drop CI GitHub Action
     const wsExportM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/export\/aeo-kit$/);
     if (method === "GET" && wsExportM) {
       const ws = await loadSessionWorkspace(env, session, wsExportM[1]);
       if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
       const aeo = ws.latest_audit?.aeo || {};
       const domain = ws.brand_dna?.domain || "site";
+      const ghAction = buildGithubActionYaml(domain);
       const files = {
         "robots.txt": aeo.generated_robots_patch || "",
         "llms.txt": aeo.generated_llms_txt || "",
         "schema.jsonld": JSON.stringify(aeo.generated_jsonld || {}, null, 2),
-        "MARQIT_PATCH.md": `# Marqit AEO & SEO Fix Kit for ${domain}\n\n1. Update \`/robots.txt\` to allow live AI search crawlers (\`OAI-SearchBot\`, \`PerplexityBot\`, \`Claude-SearchBot\`).\n2. Publish \`/llms.txt\` at your site root.\n3. Embed \`schema.jsonld\` inside \`<script type="application/ld+json">\` on your homepage.\n\n## robots.txt\n\`\`\`txt\n${aeo.generated_robots_patch || ""}\n\`\`\`\n\n## llms.txt\n\`\`\`markdown\n${aeo.generated_llms_txt || ""}\n\`\`\`\n\n## schema.jsonld\n\`\`\`json\n${JSON.stringify(aeo.generated_jsonld || {}, null, 2)}\n\`\`\`\n`,
+        "marqit-aeo-check.yml": ghAction,
+        "MARQIT_PATCH.md": `# Marqit AEO & SEO Fix Kit for ${domain}\n\n1. Update \`/robots.txt\` to allow live AI search crawlers (\`OAI-SearchBot\`, \`PerplexityBot\`, \`Claude-SearchBot\`).\n2. Publish \`/llms.txt\` at your site root.\n3. Embed \`schema.jsonld\` inside \`<script type="application/ld+json">\` on your homepage.\n4. Drop \`.github/workflows/marqit-aeo-check.yml\` into your repo to prevent future noindex/crawler regressions.\n\n## robots.txt\n\`\`\`txt\n${aeo.generated_robots_patch || ""}\n\`\`\`\n\n## llms.txt\n\`\`\`markdown\n${aeo.generated_llms_txt || ""}\n\`\`\`\n\n## schema.jsonld\n\`\`\`json\n${JSON.stringify(aeo.generated_jsonld || {}, null, 2)}\n\`\`\`\n\n## .github/workflows/marqit-aeo-check.yml\n\`\`\`yaml\n${ghAction}\`\`\`\n`,
       };
       return respond(jsonRes({ domain, files }));
+    }
+
+    // 1-Click Re-Scan Active Domain (Preserves Edits, Deals & Appends Longitudinal History!)
+    const wsRescanM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/rescan$/);
+    if (method === "POST" && wsRescanM) {
+      const ws = await loadSessionWorkspace(env, session, wsRescanM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const targetUrl = `https://${ws.brand_dna.domain}/`;
+      const res = await runInstantAudit(env, session, targetUrl, { preserveEdits: true });
+      if (res.error) return respond(jsonRes({ error: res.error }, 400));
+      const updated = await loadSessionWorkspace(env, session, ws.workspace_id);
+      return respond(jsonRes({ bundle: res.bundle, audit_history: updated.audit_history, audit_delta: updated.audit_delta }));
+    }
+
+    // Competitor Live-Crawl Grounding (Head-to-Head Side-by-Side Intel)
+    const wsCompCrawlM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/competitors\/crawl$/);
+    if (method === "POST" && wsCompCrawlM) {
+      const ws = await loadSessionWorkspace(env, session, wsCompCrawlM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const body = await request.json();
+      try {
+        const prof = await crawlCompetitorLive(body.url);
+        const existingProfiles = (ws.brand_dna.competitor_profiles || []).filter((c) => c.domain !== prof.domain);
+        ws.brand_dna.competitor_profiles = [prof, ...existingProfiles].slice(0, 6);
+        const existingComps = (ws.brand_dna.competitors || []).filter((c) => String(c.name || "").toLowerCase() !== prof.brand_name.toLowerCase() && String(c.name || "") !== "legacy point tools" && String(c.name || "") !== "legacy enterprise dev suites");
+        ws.brand_dna.competitors = [{ name: prof.brand_name, domain: prof.domain }, ...existingComps].slice(0, 8);
+        ws.brand_dna.version = (ws.brand_dna.version || 1) + 1;
+        ws.brand_dna.updated_at = new Date().toISOString();
+        await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+        return respond(jsonRes({ competitor: prof, competitor_profiles: ws.brand_dna.competitor_profiles }));
+      } catch (err) {
+        return respond(jsonRes({ error: err.message }, 400));
+      }
+    }
+
+    // Founder Voice Sample Cadence Ingest
+    const wsVoiceLearnM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/brand-dna\/learn-voice$/);
+    if (method === "POST" && wsVoiceLearnM) {
+      const ws = await loadSessionWorkspace(env, session, wsVoiceLearnM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const body = await request.json();
+      try {
+        const vp = analyzeFounderVoice(body.sample_text);
+        ws.brand_dna.voice_profile = vp;
+        ws.brand_dna.version = (ws.brand_dna.version || 1) + 1;
+        ws.brand_dna.updated_at = new Date().toISOString();
+        await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+        return respond(jsonRes(vp));
+      } catch (err) {
+        return respond(jsonRes({ error: err.message }, 400));
+      }
+    }
+
+    // Mint Zero-Login Client Approval Portal Link
+    const wsRevLinkM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/review-links$/);
+    if (method === "POST" && wsRevLinkM) {
+      const ws = await loadSessionWorkspace(env, session, wsRevLinkM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const body = await request.json().catch(() => ({}));
+      const pendingIds = (ws.action_cards || []).filter((c) => c.state === "pending_review").map((c) => c.id);
+      const cardIds = Array.isArray(body.card_ids) && body.card_ids.length
+        ? body.card_ids
+        : (pendingIds.length ? pendingIds : (ws.action_cards || []).slice(0, 6).map((c) => c.id));
+      const token = `rev_${(await sha256Hex(`${ws.workspace_id}|${Date.now()}|${Math.random()}`)).slice(0, 10)}`;
+      const reviewMeta = {
+        token,
+        workspace_id: ws.workspace_id,
+        brand_name: ws.brand_dna?.brand_name || "Brand",
+        domain: ws.brand_dna?.domain || "",
+        agency_name: String(body.agency_name || "").trim() || "Marqit Client Portal",
+        card_ids: cardIds,
+        created_at: new Date().toISOString(),
+      };
+      await kvPutJson(env, `pub_review:${token}`, reviewMeta, 86400 * 14);
+      const reviewUrl = `${PUBLIC_BASE_URL}/review/${token}`;
+      ws.review_links = [{ token, review_url: reviewUrl, agency_name: reviewMeta.agency_name, card_count: cardIds.length, created_at: reviewMeta.created_at }, ...(ws.review_links || [])].slice(0, 10);
+      await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+      return respond(jsonRes({ token, review_url: reviewUrl, card_count: cardIds.length }));
+    }
+
+    // Mint White-Label Executive Proof Report Link
+    const wsReportM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/reports$/);
+    if (method === "POST" && wsReportM) {
+      const ws = await loadSessionWorkspace(env, session, wsReportM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const body = await request.json().catch(() => ({}));
+      const token = `rep_${(await sha256Hex(`${ws.workspace_id}|report|${Date.now()}`)).slice(0, 10)}`;
+      const shippedCount = (ws.action_cards || []).filter((c) => c.state === "executed" || c.state === "approved_grace_buffer").length;
+      const rep = {
+        token,
+        brand_name: ws.brand_dna?.brand_name || "Brand",
+        domain: ws.brand_dna?.domain || "",
+        agency_name: String(body.agency_name || "").trim() || "Marqit Executive Proof",
+        latest_aeo: ws.latest_audit?.aeo?.technical_score,
+        latest_seo: ws.latest_audit?.seo?.seo_score,
+        live_citation_pct: ws.latest_audit?.aeo?.live_citation_pct ?? null,
+        dns: ws.latest_audit?.dns || {},
+        audit_history: ws.audit_history || [],
+        shipped_count: shippedCount,
+        receipts_count: (ws.receipts || []).length,
+        recent_receipts: (ws.receipts || []).slice(0, 8),
+        creator_payable_cents: ws.escrow_summary?.creator_payable_cents || 0,
+        generated_at: new Date().toISOString(),
+      };
+      await kvPutJson(env, `pub_report:${token}`, rep, 86400 * 30);
+      return respond(jsonRes({ token, report_url: `${PUBLIC_BASE_URL}/report/${token}` }));
     }
 
     // Live BYOK AEO Citation Probe (Zero Platform Markup)
@@ -2170,6 +2822,9 @@ export default {
       if (ws.latest_audit?.scorecard) {
         ws.latest_audit.scorecard.aeo_overall_score = composite;
         ws.latest_audit.scorecard.aeo_state = "live_probed_byok";
+      }
+      if (Array.isArray(ws.audit_history) && ws.audit_history[0]) {
+        ws.audit_history[0].live_citation_pct = citationPct;
       }
       ws.thermal_receipt.lines.push({
         label: `Live 5-Prompt AI Citation Probe (BYOK ${provider} · $0 fee)`,
@@ -2275,6 +2930,17 @@ export default {
       } else if (action === "reject") {
         card.state = "rejected";
         card.rejection_reason = body.reason || "Rejected by operator";
+        if (body.learn_rule && String(body.learn_rule).trim().length >= 3) {
+          const ruleText = String(body.learn_rule).trim().slice(0, 140);
+          const existing = ws.brand_dna.learned_rules || [];
+          if (!existing.some((r) => (r.rule || r) === ruleText)) {
+            ws.brand_dna.learned_rules = [
+              { rule: ruleText, source: `rejected:${card.skill_slug}`, added_at: new Date().toISOString() },
+              ...existing,
+            ].slice(0, 15);
+            ws.brand_dna.version = (ws.brand_dna.version || 1) + 1;
+          }
+        }
       } else if (action === "undo") {
         card.state = "pending_review";
         card.execute_after = null;
@@ -2476,7 +3142,10 @@ export default {
       const body = await request.json();
       const dealId = crypto.randomUUID();
       const h = (await sha256Hex(`${ws.workspace_id}|${body.creator_handle}|${dealId}`)).slice(0, 8);
-      const cents = Math.max(0, Number(body.agreed_total_cents || 0));
+      const cents = Math.max(
+        0,
+        Number(body.agreed_total_cents || Math.round(Number(body.budget_usd || body.fee_usd || 0) * 100) || 0)
+      );
       const briefToken = `br_${h}`;
       const deal = {
         id: dealId,
@@ -2508,6 +3177,8 @@ export default {
         env,
         `pub_brief:${briefToken}`,
         {
+          workspace_id: ws.workspace_id,
+          deal_id: deal.id,
           brand_name: ws.brand_dna?.brand_name || "Brand",
           creator_name: deal.creator_name,
           creator_handle: deal.creator_handle,

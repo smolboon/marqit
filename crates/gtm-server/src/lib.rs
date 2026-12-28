@@ -116,6 +116,7 @@ pub fn build_router(state: AppState) -> Router {
         // Workspace & Autopilot Command Center API
         .route("/api/v1/workspaces", get(list_workspaces))
         .route("/api/v1/workspaces/{id}/overview", get(workspace_overview))
+        .route("/api/v1/workspaces/{id}/rescan", post(rescan_workspace))
         .route("/api/v1/workspaces/{id}/export/aeo-kit", get(export_aeo_kit))
         .route("/api/v1/workspaces/{id}/brand-dna", patch(update_brand_dna))
         .route("/api/v1/workspaces/{id}/lint", post(lint_copy))
@@ -306,6 +307,7 @@ struct WorkspaceOverview {
     workspace_id: Uuid,
     brand_dna: Option<BrandDna>,
     latest_audit: Option<serde_json::Value>,
+    audit_history: Vec<serde_json::Value>,
     policy: AutopilotPolicy,
     wallet: gtm_core::WalletSnapshot,
     thermal_receipt: gtm_core::ThermalReceipt,
@@ -327,6 +329,7 @@ async fn workspace_overview(
         workspace_id: id,
         brand_dna: db.get_latest_brand_dna(id)?,
         latest_audit: db.get_latest_audit_blob(id)?,
+        audit_history: db.list_audit_history(id, 20)?,
         policy: db.get_policy(id)?,
         wallet: db.get_wallet(id)?,
         thermal_receipt: db.get_thermal_receipt(id, 20)?,
@@ -338,6 +341,24 @@ async fn workspace_overview(
         creator_deals: db.list_creator_deals_json(id)?,
         escrow_summary: db.get_escrow_summary(id)?,
     }))
+}
+
+async fn rescan_workspace(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let dna = state
+        .engine
+        .db
+        .get_latest_brand_dna(id)?
+        .ok_or_else(|| GtmError::NotFound(format!("brand dna for {id}")))?;
+    let url = format!("https://{}/", dna.domain);
+    let bundle = state.engine.run_instant_audit(&url).await?;
+    let history = state.engine.db.list_audit_history(bundle.workspace_id, 20)?;
+    Ok(Json(serde_json::json!({
+        "bundle": bundle,
+        "audit_history": history
+    })))
 }
 
 async fn export_aeo_kit(
@@ -360,8 +381,12 @@ async fn export_aeo_kit(
         .to_string();
     let schema = serde_json::to_string_pretty(&audit["aeo"]["generated_jsonld"])
         .unwrap_or_else(|_| "{}".into());
+    let gh_action = format!(
+        "name: Marqit AEO & SEO Gate\non:\n  pull_request:\njobs:\n  marqit-audit:\n    runs-on: ubuntu-latest\n    steps:\n      - run: curl -fsSL -X POST https://marqit.si/api/audit/instant -H 'Content-Type: application/json' -d '{{\"url\":\"https://{}/\"}}'\n",
+        dna.domain
+    );
     let patch_md = format!(
-        "# Marqit AEO & SEO Fix Kit for {}\n\n## robots.txt\n```txt\n{robots}\n```\n\n## llms.txt\n```markdown\n{llms}\n```\n\n## schema.jsonld\n```json\n{schema}\n```\n",
+        "# Marqit AEO & SEO Fix Kit for {}\n\n## robots.txt\n```txt\n{robots}\n```\n\n## llms.txt\n```markdown\n{llms}\n```\n\n## schema.jsonld\n```json\n{schema}\n```\n\n## .github/workflows/marqit-aeo-check.yml\n```yaml\n{gh_action}```\n",
         dna.domain
     );
     Ok(Json(serde_json::json!({
@@ -370,6 +395,7 @@ async fn export_aeo_kit(
             "robots.txt": robots,
             "llms.txt": llms,
             "schema.jsonld": schema,
+            "marqit-aeo-check.yml": gh_action,
             "MARQIT_PATCH.md": patch_md
         }
     })))
