@@ -1,0 +1,22 @@
+[package]
+name = "gtm-aeo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aho-corasick.workspace = true
+chrono.workspace = true
+gtm-core.workspace = true
+hex.workspace = true
+num-rational.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tracing.workspace = true
+url.workspace = true
+uuid.workspace = true

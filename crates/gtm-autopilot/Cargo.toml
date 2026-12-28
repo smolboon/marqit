@@ -1,0 +1,24 @@
+[package]
+name = "gtm-autopilot"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+chrono.workspace = true
+gtm-aeo.workspace = true
+gtm-core.workspace = true
+gtm-db.workspace = true
+gtm-seo.workspace = true
+gtm-skills.workspace = true
+gtm-ugc.workspace = true
+hex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true

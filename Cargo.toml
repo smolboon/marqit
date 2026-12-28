@@ -1,0 +1,71 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/gtm-core",
+    "crates/gtm-db",
+    "crates/gtm-skills",
+    "crates/gtm-aeo",
+    "crates/gtm-seo",
+    "crates/gtm-ugc",
+    "crates/gtm-autopilot",
+    "crates/gtm-server",
+]
+default-members = ["crates/gtm-server"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+license = "Apache-2.0"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+future_incompatible = { level = "warn", priority = -1 }
+
+[workspace.dependencies]
+# Internal crates
+gtm-core      = { path = "crates/gtm-core" }
+gtm-db        = { path = "crates/gtm-db" }
+gtm-skills    = { path = "crates/gtm-skills" }
+gtm-aeo       = { path = "crates/gtm-aeo" }
+gtm-seo       = { path = "crates/gtm-seo" }
+gtm-ugc       = { path = "crates/gtm-ugc" }
+gtm-autopilot = { path = "crates/gtm-autopilot" }
+
+# Async, Web & HTTP
+axum          = { version = "0.8", features = ["macros"] }
+tokio         = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal"] }
+tokio-stream  = { version = "0.1", features = ["sync"] }
+tower         = { version = "0.5", features = ["util"] }
+tower-http    = { version = "0.6", features = ["compression-gzip", "cors", "limit", "trace"] }
+reqwest       = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "gzip", "brotli", "stream"] }
+
+# Storage, Parsing & Text
+rusqlite      = { version = "0.32", features = ["bundled"] }
+scraper       = "0.22"
+serde         = { version = "1", features = ["derive"] }
+serde_json    = "1"
+url           = { version = "2", features = ["serde"] }
+uuid          = { version = "1", features = ["v4", "v7", "serde"] }
+chrono        = { version = "0.4", features = ["serde"] }
+regex         = "1"
+aho-corasick  = "1"
+num-rational  = "0.4"
+
+# Security, Errors & Telemetry
+sha2          = "0.10"
+hmac          = "0.12"
+base64        = "0.22"
+hex           = "0.4"
+thiserror     = "2"
+anyhow        = "1"
+tracing       = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
