@@ -251,7 +251,7 @@
       aeo: {
         title: "Answer Engine Optimization (AEO / GEO)",
         badge: "APPROVED BY YOU GATE",
-        desc: "Most SaaS sites accidentally block the exact search crawlers ChatGPT and Perplexity use to build live buyer answers. AutopilotGTM separates retrieval bots from training bots, generates your /llms.txt and Schema.org @graph, and refuses to invent citation scores when live keys are unbound.",
+        desc: "Most SaaS sites accidentally block the exact search crawlers ChatGPT and Perplexity use to build live buyer answers. Marqit separates retrieval bots from training bots, generates your /llms.txt and Schema.org @graph, and refuses to invent citation scores when live keys are unbound.",
         bullets: [
           "Audits 14 crawler directives so you keep discovery open while optionally opting out of model training.",
           "Compiles 20 buyer-intent prompts (including 20% holdouts) to measure real citation lift.",
@@ -559,10 +559,10 @@
     // Dynamic MCP snippet origin + copy & live test
     const mcpBox = document.getElementById("mcp-preview-box");
     if (mcpBox) {
-      mcpBox.textContent = `$ set up autopilotgtm - ${window.location.origin}/llms.txt\n# MCP endpoint: POST ${window.location.origin}/mcp\n# Read & draft tools active; publish & spend gated by default.`;
+      mcpBox.textContent = `$ set up marqit - ${window.location.origin}/llms.txt\n# MCP endpoint: POST ${window.location.origin}/mcp\n# Read & draft tools active; publish & spend gated by default.`;
     }
     document.getElementById("copy-agent-cmd")?.addEventListener("click", () => {
-      const cmd = `set up autopilotgtm - ${window.location.origin}/llms.txt`;
+      const cmd = `set up marqit - ${window.location.origin}/llms.txt`;
       navigator.clipboard?.writeText(cmd);
       showToast("Copied agent setup command to clipboard.");
     });

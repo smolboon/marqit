@@ -28,12 +28,12 @@ async fn main() -> Result<()> {
         workspace_id = %default_ws.id,
         domain = %default_ws.domain,
         db = %db_path,
-        "AutopilotGTM workspace ready"
+        "Marqit workspace ready"
     );
 
     let app = build_router(AppState { engine });
     let listener = tokio::net::TcpListener::bind(bind_addr).await?;
-    tracing::info!("AutopilotGTM Rust server listening on http://{bind_addr}");
+    tracing::info!("Marqit Rust server listening on http://{bind_addr}");
     tracing::info!("  Landing Page:    http://{bind_addr}/");
     tracing::info!("  Command Center:  http://{bind_addr}/dashboard");
     tracing::info!("  MCP Endpoint:    http://{bind_addr}/mcp");

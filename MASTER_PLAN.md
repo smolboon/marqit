@@ -1,4 +1,4 @@
-# AutopilotGTM — Holistic Master Plan (Rust Marketing + GTM + AEO + SEO + UGC Platform)
+# Marqit — Holistic Master Plan (Rust Marketing + GTM + AEO + SEO + UGC Platform)
 
 > **Synthesized from 20 parallel primary-source research & architecture reports** ([research/01-x-posts-gtm-signals.md](research/01-x-posts-gtm-signals.md) through [research/20-integrations-economics-roadmap.md](research/20-integrations-economics-roadmap.md)) covering both X posts (`@juampitech`, `@tomosman`), all 3 product pillars (`okara.ai`, `passionfroot.me`, `treg.to`), and all 8 GitHub repositories (`coreyhaines31/marketingskills`, `aaron-he-zhu/aaron-marketing-skills`, `zubair-trabzada/ai-marketing-claude`, `ericosiu/ai-marketing-skills`, `Ryze-AI-Adgent/marketing-engineering-skills`, `draftdev/startup-marketing-checklist`, `EdoStra/Marketing-for-Founders`, and `mautic/mautic`).
 
@@ -8,7 +8,7 @@
 
 Modern teams face a brutal fragmentation tax: hiring a GTM Engineer costs **$158k–$265k/yr** (`@tomosman` 2026 ATS scrape, 49.4% at teams ≤250), stitching together 8–16 SaaS tools (`@juampitech` stack) or a **$13,000+/mo** marketing team (`okara.ai` benchmark), paying **10–15% marketplace fees** on creator spend (`okara.ai` / `passionfroot.me`), and fighting **68% stale static contact databases** (`@tomosman` empirical test, n=148).
 
-**AutopilotGTM** unifies all three reference pillars and 10 practitioner sources into a **single, fast, compiled Rust binary**:
+**Marqit** unifies all three reference pillars and 10 practitioner sources into a **single, fast, compiled Rust binary**:
 
 | Reference Pillar / Source | Verified Superpower Adopted | Structural Gap We Eliminate in Rust |
 | :--- | :--- | :--- |

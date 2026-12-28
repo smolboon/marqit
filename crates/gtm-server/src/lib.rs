@@ -149,7 +149,7 @@ async fn app_js() -> Response {
 }
 
 async fn llms_txt() -> Response {
-    let body = r#"# AutopilotGTM
+    let body = r#"# Marqit
 > Rust-powered autonomous Marketing, Go-To-Market (GTM), Answer Engine Optimization (AEO), Technical & Programmatic SEO, and Creator/UGC platform at 0% data markup.
 
 ## Core Engines
@@ -196,7 +196,7 @@ async fn sitemap_xml() -> Response {
 async fn health() -> Json<serde_json::Value> {
     Json(serde_json::json!({
         "status": "ok",
-        "service": "autopilot-gtm",
+        "service": "marqit",
         "engine": "rust-2024",
         "skills_compiled": SKILL_CATALOG.len(),
         "timestamp": Utc::now().to_rfc3339()
@@ -531,7 +531,7 @@ async fn mcp_handler(
             "id": id,
             "result": {
                 "protocolVersion": "2025-03-26",
-                "serverInfo": { "name": "autopilot-gtm-rust", "version": "0.1.0" },
+                "serverInfo": { "name": "marqit-rust", "version": "0.1.0" },
                 "capabilities": { "tools": { "listChanged": false } },
                 "securityPosture": "Tier-1 Read & Draft enabled; Tier-2 publish/send/spend disabled by default"
             }
@@ -686,7 +686,7 @@ mod tests {
         assert_eq!(res.status(), StatusCode::OK);
         let bytes = axum::body::to_bytes(res.into_body(), usize::MAX).await.unwrap();
         let html = String::from_utf8_lossy(&bytes);
-        assert!(html.contains("AutopilotGTM"));
+        assert!(html.contains("Marqit"));
         assert!(html.contains("application/ld+json"));
 
         // 2. GET /llms.txt returns text/markdown
