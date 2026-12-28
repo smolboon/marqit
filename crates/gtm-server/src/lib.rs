@@ -111,6 +111,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/.well-known/ai-business.json", get(ai_business_json))
         .route("/badge/{domain}", get(badge_svg))
         .route("/beacon.js", get(beacon_js))
+        .route("/proxy/{domain}/{file}", get(hosted_agentic_proxy))
         .route("/robots.txt", get(robots_txt))
         .route("/sitemap.xml", get(sitemap_xml))
         .route("/health", get(health))
@@ -299,6 +300,41 @@ async fn beacon_js(State(state): State<AppState>) -> Response {
         body,
     )
         .into_response()
+}
+
+async fn hosted_agentic_proxy(
+    Path((raw_domain, file)): Path<(String, String)>,
+) -> Response {
+    let domain = raw_domain
+        .to_ascii_lowercase()
+        .replace(['<', '>', '"', '&', '/'], "");
+    match file.as_str() {
+        "llms.txt" | "llms-full.txt" => (
+            [
+                (header::CONTENT_TYPE, "text/markdown; charset=utf-8"),
+                (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
+            ],
+            format!(
+                "# {domain} — Hosted AI Agent Manifest (via Marqit Zero-Code Proxy)\n> Canonical URL: https://{domain}/\n> Sitemap: https://{domain}/sitemap.xml\n"
+            ),
+        )
+            .into_response(),
+        "ai-business.json" | "schema.jsonld" => (
+            [
+                (header::CONTENT_TYPE, "application/json; charset=utf-8"),
+                (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
+            ],
+            serde_json::json!({
+                "schema_version": "1.0",
+                "domain": domain,
+                "canonical_url": format!("https://{domain}/"),
+                "hosted_by": "Marqit Zero-Code Agentic Proxy"
+            })
+            .to_string(),
+        )
+            .into_response(),
+        _ => (StatusCode::NOT_FOUND, "Unsupported proxy file").into_response(),
+    }
 }
 
 async fn robots_txt(State(state): State<AppState>) -> Response {
@@ -1081,8 +1117,16 @@ mod tests {
         assert!(html.contains("Marqit"));
         assert!(html.contains("application/ld+json"));
 
-        // 2. GET /llms.txt, /llms-full.txt, /.well-known/ai-business.json, /badge/marqit.si.svg & /beacon.js
-        for uri in ["/llms.txt", "/llms-full.txt", "/.well-known/ai-business.json", "/badge/marqit.si.svg", "/beacon.js"] {
+        // 2. GET /llms.txt, /llms-full.txt, /.well-known/ai-business.json, /badge, /beacon.js & /proxy
+        for uri in [
+            "/llms.txt",
+            "/llms-full.txt",
+            "/.well-known/ai-business.json",
+            "/badge/marqit.si.svg",
+            "/beacon.js",
+            "/proxy/marqit.si/ai-business.json",
+            "/proxy/marqit.si/llms-full.txt",
+        ] {
             let res = app
                 .clone()
                 .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())

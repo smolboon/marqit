@@ -33,6 +33,7 @@
 
       <div class="nav-actions">
         <button type="button" id="byok-btn" class="btn btn-ghost btn-sm" title="Connect OpenAI, Perplexity, Anthropic, or Gemini at $0 markup">AI Key: Keyless</button>
+        <button type="button" id="open-portfolio-btn" class="btn btn-ghost btn-sm nav-desktop-only" title="Agency Multi-Client Portfolio Rollup">Portfolio</button>
         <button type="button" id="dash-export-kit-btn" class="btn btn-ghost btn-sm nav-desktop-only" title="Download robots.txt + /llms.txt + Schema kit">Fix Kit</button>
         <button type="button" id="cmd-palette-btn" class="btn btn-ghost btn-sm nav-desktop-only" title="Command Palette (Cmd+K)">&#8984;K</button>
         <span id="dash-wallet-pill" class="badge badge-emerald nav-desktop-only">$2.0000 &middot; 0% Markup</span>
@@ -74,7 +75,7 @@
       <button type="button" class="dash-tab" role="tab" aria-selected="false" data-tab="brand">5. Brand DNA</button>
       <button type="button" class="dash-tab" role="tab" aria-selected="false" data-tab="skills">6. 48 Skills</button>
       <button type="button" class="dash-tab" role="tab" aria-selected="false" data-tab="creators">7. Creators</button>
-      <button type="button" class="dash-tab" role="tab" aria-selected="false" data-tab="lifecycle">8. Policy &amp; MCP</button>
+      <button type="button" class="dash-tab" role="tab" aria-selected="false" data-tab="lifecycle">8. Ship &amp; Connect</button>
     </div>
 
     <!-- TAB 1: LINEAR-SPEED AUTOPILOT TRIAGE QUEUE -->
@@ -131,9 +132,11 @@
           <span>Deep Multi-Page BFS Site Crawler, Internal Link Graph &amp; Core Web Vitals</span>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <span id="deep-crawl-badge" class="badge badge-neutral">Not Crawled Yet</span>
+            <button type="button" id="cwv-live-btn" class="btn btn-ghost btn-xs">Live Google CWV (PSI)</button>
             <button type="button" id="deep-crawl-btn" class="btn btn-dark btn-xs">Run Deep Site Crawl (Up to 16 Pages) &rarr;</button>
           </div>
         </div>
+        <div id="cwv-live-bar" class="hidden" style="margin-bottom:12px;padding:10px 14px;border-radius:12px;background:var(--bg-canvas);border:1px solid var(--line);font-size:12px;"></div>
         <div id="deep-crawl-body">
           <p style="font-size:13px;color:var(--ink-muted);margin:0;">Click <strong>Run Deep Site Crawl</strong> to audit internal links, broken 4xx/5xx URLs, orphan pages, duplicate titles/H1s, missing image alts, and Core Web Vitals across your site.</p>
         </div>
@@ -493,7 +496,13 @@
             <div id="dash-creators-list" class="creators-2col"></div>
           </div>
           <div class="card-box">
-            <div class="cell-kicker"><span>Active Deals &amp; FTC-Gated Escrow FSM</span><span class="badge badge-neutral">Booked &rarr; Brief &rarr; FTC &rarr; Paid</span></div>
+            <div class="cell-kicker">
+              <span>Active Deals, W-9 / 1099 &amp; 0% Escrow FSM</span>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" id="export-deals-csv-btn" class="btn btn-ghost btn-xs">Export CSV</button>
+                <button type="button" id="gen-invoice-btn" class="btn btn-dark btn-xs">Consolidated Invoice PDF &nearr;</button>
+              </div>
+            </div>
             <div id="dash-deals-list"></div>
           </div>
         </div>
@@ -504,8 +513,94 @@
       </div>
     </section>
 
-    <!-- TAB 6: LIFECYCLE BLUEPRINTS, INTERACTIVE POLICY, VISIBLE DNC & MCP -->
+    <!-- TAB 8: LAST-MILE EXECUTION CONNECTORS, LIFECYCLE, POLICY & 16-TOOL MCP -->
     <section id="panel-lifecycle" class="dash-panel hidden" role="tabpanel">
+      <!-- EXECUTION CONNECTORS HUB (SESSION-ONLY TOKENS — NEVER STORED ON SERVER) -->
+      <div class="split-2" style="margin-bottom:18px;">
+        <div class="card-box">
+          <div class="cell-kicker"><span>1-Click Live GitHub PR Bot (Agentic Kit)</span><span class="badge badge-ship">Zero Stored PAT</span></div>
+          <p style="font-size:12.5px;color:var(--ink-muted);margin:0 0 10px;">
+            Opens a real Pull Request committing <code>robots.txt</code>, <code>llms.txt</code>, <code>llms-full.txt</code>, <code>ai-business.json</code> &amp; CI Gate. Leave PAT empty for a safe Dry-Run preview.
+          </p>
+          <form id="gh-pr-form">
+            <div class="split-2" style="gap:8px;">
+              <input id="gh-owner-input" class="dash-input" placeholder="Owner (e.g. acme)" required />
+              <input id="gh-repo-input" class="dash-input" placeholder="Repo (e.g. website)" required />
+            </div>
+            <div class="split-2" style="gap:8px;margin-top:8px;">
+              <input id="gh-branch-input" class="dash-input" value="main" placeholder="Base branch" />
+              <input id="gh-pat-input" class="dash-input mono" type="password" placeholder="Optional GitHub PAT (session only)" autocomplete="off" />
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;">
+              <button type="button" id="gh-pr-dry-btn" class="btn btn-ghost btn-xs">Dry-Run Preview</button>
+              <button type="submit" id="gh-pr-live-btn" class="btn btn-dark btn-xs">Open GitHub PR &rarr;</button>
+            </div>
+          </form>
+          <pre id="gh-pr-output" class="code-diff hidden" style="margin:10px 0 0;max-height:170px;font-size:11px;"></pre>
+        </div>
+
+        <div class="card-box">
+          <div class="cell-kicker"><span>BYOK Direct Email Dispatch (Resend / Postmark)</span><span class="badge badge-emerald">0% Markup &middot; DNC + RFC 8058</span></div>
+          <p style="font-size:12.5px;color:var(--ink-muted);margin:0 0 10px;">
+            Enforces Fail-Closed DNC suppression, Anti-Slop gates, and RFC 8058 1-click unsubscribe headers before calling Resend or Postmark directly.
+          </p>
+          <form id="email-dispatch-form">
+            <div class="split-2" style="gap:8px;">
+              <select id="em-provider" class="dash-select" style="max-width:none;">
+                <option value="resend">Resend (BYOK $0)</option>
+                <option value="postmark">Postmark (BYOK $0)</option>
+              </select>
+              <input id="em-key-input" class="dash-input mono" type="password" placeholder="Optional API Key (session only)" autocomplete="off" />
+            </div>
+            <div class="split-2" style="gap:8px;margin-top:8px;">
+              <input id="em-from-input" class="dash-input" type="email" placeholder="From (founder@yourdomain.com)" />
+              <input id="em-to-input" class="dash-input" type="email" placeholder="To (buyer@company.com)" required />
+            </div>
+            <input id="em-subject-input" class="dash-input" style="margin-top:8px;width:100%;" placeholder="Subject (e.g. Quick AI visibility note)" required />
+            <textarea id="em-body-input" class="textarea-box" style="min-height:66px;margin-top:8px;" placeholder="Plain-text body (<=75 words recommended)..." required></textarea>
+            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
+              <button type="button" id="em-dry-btn" class="btn btn-ghost btn-xs">Preview DNC + RFC 8058</button>
+              <button type="submit" id="em-live-btn" class="btn btn-dark btn-xs">Send Live Email &rarr;</button>
+            </div>
+          </form>
+          <pre id="em-output" class="code-diff hidden" style="margin:10px 0 0;max-height:150px;font-size:11px;"></pre>
+        </div>
+      </div>
+
+      <div class="split-2" style="margin-bottom:18px;">
+        <div class="card-box">
+          <div class="cell-kicker"><span>Zero-Code Hosted Agentic Web Proxy</span><span class="badge badge-ship">Shopify / Webflow / Wix Ready</span></div>
+          <p style="font-size:12.5px;color:var(--ink-muted);margin:0 0 10px;">
+            Can&rsquo;t upload root files on Shopify, Webflow, Wix, or Squarespace? Marqit hosts live, auto-updated manifests for your domain at zero cost:
+          </p>
+          <div id="hosted-proxy-box" class="mono" style="font-size:11.5px;display:grid;gap:6px;margin-bottom:10px;"></div>
+          <button type="button" id="copy-proxy-snippet-btn" class="btn btn-dark btn-xs">Copy 1-Line Hosted Proxy &lt;link&gt; Tags</button>
+        </div>
+
+        <div class="card-box">
+          <div class="cell-kicker"><span>Direct CMS Draft Publisher (Always Draft-Only)</span><span class="badge badge-neutral">WP / Webflow / Webhook</span></div>
+          <form id="cms-pub-form">
+            <div class="split-2" style="gap:8px;">
+              <select id="cms-platform" class="dash-select" style="max-width:none;">
+                <option value="wordpress">WordPress REST (/wp-json/wp/v2/posts)</option>
+                <option value="webflow">Webflow CMS v2</option>
+                <option value="webhook">Custom CMS Webhook</option>
+              </select>
+              <input id="cms-token-input" class="dash-input mono" type="password" placeholder="Optional Bearer / user:app_pass" autocomplete="off" />
+            </div>
+            <div class="split-2" style="gap:8px;margin-top:8px;">
+              <input id="cms-endpoint-input" class="dash-input" type="url" placeholder="https://yoursite.com/wp-json/wp/v2/posts" />
+              <input id="cms-title-input" class="dash-input" placeholder="Draft post title (optional)" />
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;">
+              <button type="button" id="cms-dry-btn" class="btn btn-ghost btn-xs">Preview Draft JSON</button>
+              <button type="submit" id="cms-live-btn" class="btn btn-dark btn-xs">Push CMS Draft &rarr;</button>
+            </div>
+          </form>
+          <pre id="cms-output" class="code-diff hidden" style="margin:10px 0 0;max-height:140px;font-size:11px;"></pre>
+        </div>
+      </div>
+
       <div class="split-2">
         <div>
           <div class="card-box" style="margin-bottom:16px;">
@@ -562,6 +657,20 @@
       </div>
     </section>
   </main>
+
+  <!-- MULTI-CLIENT AGENCY PORTFOLIO ROLLUP MODAL -->
+  <div id="portfolio-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="portfolio-modal-title">
+    <div class="modal-card" style="width:min(860px, 100%);max-height:86vh;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:start;gap:12px;margin-bottom:14px;">
+        <div>
+          <span class="badge badge-ship" style="margin-bottom:6px;">Agency OS &middot; Multi-Client Executive Rollup</span>
+          <h3 id="portfolio-modal-title" style="font-size:21px;">Client Workspace Portfolio</h3>
+        </div>
+        <button type="button" id="portfolio-modal-close" class="btn btn-ghost btn-sm">Close</button>
+      </div>
+      <div id="portfolio-modal-body"></div>
+    </div>
+  </div>
 
   <!-- 6-FILE AGENTIC WEB READINESS KIT & ZERO-CODE CMS DEPLOY MODAL -->
   <div id="kit-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="kit-modal-title">

@@ -27,6 +27,14 @@ import {
   scanAccountSignalsLive,
   computeAttributionSummary,
 } from "./gtm-suite.js";
+import {
+  executeGitHubFixPr,
+  dispatchByokEmail,
+  publishCmsDraft,
+  fetchGooglePsiCwv,
+  renderConsolidatedInvoiceHtml,
+  buildAgencyPortfolioRollup,
+} from "./connectors-suite.js";
 
 const PUBLIC_BASE_URL = "https://marqit.si";
 
@@ -2005,6 +2013,9 @@ async function runInstantAudit(env, session, rawUrl, opts = {}) {
           bot_matrix: aeoReport.bot_matrix,
           generated_robots_patch: aeoReport.generated_robots_patch,
           generated_llms_txt: aeoReport.generated_llms_txt,
+          generated_llms_full_txt: aeoReport.generated_llms_full_txt,
+          generated_ai_business_json: aeoReport.generated_ai_business_json,
+          generated_jsonld: aeoReport.generated_jsonld,
         },
         dns: dnsReport,
         computed_at: now,
@@ -2961,6 +2972,16 @@ async function handleMcp(env, session, request) {
             description: "Qualify a target company before enrichment: detect ATS hiring boards, AEO/DNS gaps, stack, ICP score, and draft a <65w proof opener.",
             inputSchema: { type: "object", properties: { workspace_id: { type: "string" }, url: { type: "string" } }, required: ["url"] },
           },
+          {
+            name: "connectors.preview_github_pr",
+            description: "Generate a dry-run GitHub Pull Request plan (branch, 5 Agentic Kit files, PR checklist) for any workspace repository.",
+            inputSchema: { type: "object", properties: { workspace_id: { type: "string" }, owner: { type: "string" }, repo: { type: "string" }, base_branch: { type: "string" } }, required: ["workspace_id", "owner", "repo"] },
+          },
+          {
+            name: "agency.portfolio_rollup",
+            description: "Aggregate AEO, SEO, Deliverability, AI Referrals, and Open Pipeline across all client workspaces in the current session.",
+            inputSchema: { type: "object", properties: {} },
+          },
         ],
       },
     });
@@ -3036,6 +3057,29 @@ async function handleMcp(env, session, request) {
       } else if (toolName === "gtm.scan_account_signals") {
         const ws = args.workspace_id ? await loadSessionWorkspace(env, session, args.workspace_id) : null;
         data = await scanAccountSignalsLive(args.url, ws?.brand_dna || {}, normalizeAndCheckUrl, parseHtmlMetadata);
+      } else if (toolName === "connectors.preview_github_pr") {
+        const ws = await loadSessionWorkspace(env, session, args.workspace_id);
+        if (!ws) throw new Error("workspace not found");
+        const aeo = ws.latest_audit?.aeo || {};
+        const dom = ws.brand_dna?.domain || "site";
+        data = await executeGitHubFixPr({
+          owner: args.owner,
+          repo: args.repo,
+          baseBranch: args.base_branch || "main",
+          token: "",
+          domain: dom,
+          dryRun: true,
+          filesMap: {
+            "robots.txt": aeo.generated_robots_patch || "",
+            "llms.txt": aeo.generated_llms_txt || "",
+            "llms-full.txt": aeo.generated_llms_full_txt || "",
+            "ai-business.json": JSON.stringify(aeo.generated_ai_business_json || {}, null, 2),
+            "marqit-aeo-check.yml": buildGithubActionYaml(dom),
+          },
+        });
+      } else if (toolName === "agency.portfolio_rollup") {
+        const idx = await ensureSessionWorkspace(env, session);
+        data = await buildAgencyPortfolioRollup(env, idx, (id) => loadSessionWorkspace(env, session, id));
       } else {
         throw new Error(`unknown or write-restricted MCP tool: ${toolName}`);
       }
@@ -3281,6 +3325,58 @@ export default {
       });
     }
 
+    // Printable Consolidated Single-Vendor Creator Invoice: GET /invoice/<token>
+    const pubInvM = pathname.match(/^\/invoice\/([^/]+)$/);
+    if (method === "GET" && pubInvM) {
+      const token = decodeURIComponent(pubInvM[1]);
+      const inv = await kvGetJson(env, `pub_invoice:${token}`);
+      if (!inv) return new Response("Creator invoice not found or expired.", { status: 404 });
+      return new Response(renderConsolidatedInvoiceHtml(inv), {
+        status: 200,
+        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+      });
+    }
+
+    // Zero-Code Hosted Agentic Web Proxy: GET /proxy/<domain>/<file>
+    // Lets Shopify / Webflow / Wix / Squarespace businesses host llms.txt, llms-full.txt, ai-business.json & schema.jsonld with zero server access!
+    const proxyM = pathname.match(/^\/proxy\/([^/]+)\/(llms\.txt|llms-full\.txt|ai-business\.json|schema\.jsonld)$/);
+    if (method === "GET" && proxyM) {
+      const targetDomain = decodeURIComponent(proxyM[1]).toLowerCase().replace(/^www\./, "");
+      const file = proxyM[2];
+      let snap = await kvGetJson(env, `pub_audit:${targetDomain}`);
+      if (!snap) {
+        const res = await runInstantAudit(env, session, targetDomain);
+        if (res.error) return new Response(`Invalid domain: ${res.error}`, { status: 400 });
+        snap = await kvGetJson(env, `pub_audit:${res.bundle.domain}`);
+      }
+      if (!snap) return new Response("Domain snapshot not found", { status: 404 });
+      const corsHeaders = { "Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=300" };
+      if (file === "llms.txt") {
+        return new Response(snap.aeo?.generated_llms_txt || `# ${snap.brand_name}\n> ${snap.one_liner}\n`, {
+          status: 200,
+          headers: { ...corsHeaders, "Content-Type": "text/markdown; charset=utf-8" },
+        });
+      }
+      if (file === "llms-full.txt") {
+        return new Response(snap.aeo?.generated_llms_full_txt || snap.aeo?.generated_llms_txt || `# ${snap.brand_name}\n`, {
+          status: 200,
+          headers: { ...corsHeaders, "Content-Type": "text/markdown; charset=utf-8" },
+        });
+      }
+      if (file === "ai-business.json") {
+        const body = snap.aeo?.generated_ai_business_json || { schema_version: "1.0", name: snap.brand_name, domain: snap.domain, summary: snap.one_liner };
+        return new Response(JSON.stringify(body, null, 2), {
+          status: 200,
+          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" },
+        });
+      }
+      const schema = snap.aeo?.generated_jsonld || { "@context": "https://schema.org", "@type": "Organization", name: snap.brand_name, url: `https://${snap.domain}/` };
+      return new Response(JSON.stringify(schema, null, 2), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/ld+json; charset=utf-8" },
+      });
+    }
+
     // Public Shareable Creator Brief: GET /brief/<token> & Two-Way Actions
     const pubBriefM = pathname.match(/^\/brief\/([^/]+)$/);
     if (method === "GET" && pubBriefM) {
@@ -3430,6 +3526,9 @@ export default {
       if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
       ws.dnc = (ws.dnc || []).map((d) =>
         typeof d === "string" ? { email: d, channel: "email", reason: "manual", added_at: ws.brand_dna?.updated_at } : d
+      );
+      ws.action_cards = (ws.action_cards || []).map((c) =>
+        c.preview_markdown != null ? c : { ...c, preview_markdown: String(c.preview_payload?.body || "") }
       );
       ws.attribution = computeAttributionSummary(ws);
       ws.full_aeo_prompts = compileFullAeoPromptPanel(ws.brand_dna);
@@ -4164,6 +4263,8 @@ export default {
         brand_voice_score: ev.voice_score,
         anti_slop_score: ev.anti_slop_score,
         artifact_sha256: digest,
+        preview_markdown: previewMd,
+        trigger_reason: `Compiled ${batch.total_pages} programmatic ${batch.playbook} pages (${batch.max_category_ngram_overlap_pct}% 5-gram overlap).`,
         preview_payload: {
           body: previewMd,
           artifact_type: "pseo_batch_markdown",
@@ -4233,6 +4334,8 @@ export default {
         brand_voice_score: ev.voice_score,
         anti_slop_score: ev.anti_slop_score,
         artifact_sha256: digest,
+        preview_markdown: draftBody,
+        trigger_reason: `Reverse-engineered AI citation source (${srcClass}): ${srcUrl}`,
         preview_payload: { body: draftBody, source_url: srcUrl, gate_issues: ev.issues, gate_matches: ev.matches, hard_vetoes: ev.hard_vetoes },
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
@@ -4273,6 +4376,7 @@ export default {
           const s1 = account.sequence[0];
           const ev = evaluateArtifact(ws.brand_dna, "cold_email", "human_approved_send", s1.body);
           const digest = await sha256Hex(`${s1.subject}\n${s1.body}`);
+          const openerBody = `Subject: ${s1.subject}\n\n${s1.body}\n\n---\nStep 2 (Day 2 · LinkedIn Manual Copy & Open):\n${account.sequence[1]?.body || ""}`;
           const card = {
             id: crypto.randomUUID(),
             workspace_id: ws.workspace_id,
@@ -4287,8 +4391,10 @@ export default {
             brand_voice_score: ev.voice_score,
             anti_slop_score: ev.anti_slop_score,
             artifact_sha256: digest,
+            preview_markdown: openerBody,
+            trigger_reason: `Verified live buying signal on ${account.domain}: ${account.signals[0]?.evidence_url || ""}`,
             preview_payload: {
-              body: `Subject: ${s1.subject}\n\n${s1.body}\n\n---\nStep 2 (Day 2 · LinkedIn Manual Copy & Open):\n${account.sequence[1]?.body || ""}`,
+              body: openerBody,
               evidence_url: account.signals[0]?.evidence_url,
               gate_issues: ev.issues,
               gate_matches: ev.matches,
@@ -4370,6 +4476,192 @@ export default {
       }
       await kvPutJson(env, `ws:${updated.workspace_id}`, updated);
       return respond(jsonRes({ ok: true, run: runEntry, webhook: webhookResult }));
+    }
+
+    // ==================== WAVE 3 & 4 EXECUTION CONNECTORS & AGENCY OS ====================
+    // Multi-Client Agency Portfolio Rollup across all session workspaces
+    if (method === "GET" && pathname === "/api/v1/agency/portfolio") {
+      const index = await ensureSessionWorkspace(env, session);
+      const rollup = await buildAgencyPortfolioRollup(env, index, (id) => loadSessionWorkspace(env, session, id));
+      return respond(jsonRes(rollup));
+    }
+
+    // Live Google PageSpeed Insights v5 / Real Core Web Vitals
+    const wsCwvLiveM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/seo\/cwv-live$/);
+    if (method === "POST" && wsCwvLiveM) {
+      const ws = await loadSessionWorkspace(env, session, wsCwvLiveM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const body = await request.json().catch(() => ({}));
+      const psiKey = request.headers.get("X-Marqit-Psi-Key") || "";
+      const targetUrl = body.url || `https://${ws.brand_dna.domain}/`;
+      try {
+        const cwv = await fetchGooglePsiCwv(targetUrl, psiKey, normalizeAndCheckUrl);
+        ws.live_cwv = cwv;
+        await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+        return respond(jsonRes(cwv));
+      } catch (err) {
+        return respond(jsonRes({ error: err.message }, 400));
+      }
+    }
+
+    // 1-Click Live GitHub PR Bot (Zero stored tokens — PAT transits strictly via header)
+    const wsGhPrM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/connectors\/github\/open-pr$/);
+    if (method === "POST" && wsGhPrM) {
+      const ws = await loadSessionWorkspace(env, session, wsGhPrM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const body = await request.json().catch(() => ({}));
+      const token = request.headers.get("X-Marqit-Github-Token") || "";
+      const aeo = ws.latest_audit?.aeo || {};
+      const dom = ws.brand_dna?.domain || "site";
+      try {
+        const prRes = await executeGitHubFixPr({
+          owner: body.owner,
+          repo: body.repo,
+          baseBranch: body.base_branch || "main",
+          token,
+          domain: dom,
+          dryRun: Boolean(body.dry_run || !token),
+          filesMap: {
+            "robots.txt": aeo.generated_robots_patch || "",
+            "llms.txt": aeo.generated_llms_txt || "",
+            "llms-full.txt": aeo.generated_llms_full_txt || "",
+            "ai-business.json": JSON.stringify(aeo.generated_ai_business_json || {}, null, 2),
+            "marqit-aeo-check.yml": buildGithubActionYaml(dom),
+          },
+        });
+        if (prRes.mode === "live_pr_opened") {
+          const fakeCard = {
+            id: crypto.randomUUID(),
+            artifact_sha256: await sha256Hex(`${prRes.pr_url}|${dom}`),
+            verdict: "SHIP",
+          };
+          await appendReceipt(ws, fakeCard, `github_pr:#${prRes.pr_number}`);
+          await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+        }
+        return respond(jsonRes(prRes));
+      } catch (err) {
+        return respond(jsonRes({ error: err.message }, 400));
+      }
+    }
+
+    // Real BYOK Email Dispatch (Resend / Postmark) with Fail-Closed DNC & RFC 8058 Headers
+    const wsEmailSendM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/connectors\/email\/send$/);
+    if (method === "POST" && wsEmailSendM) {
+      const ws = await loadSessionWorkspace(env, session, wsEmailSendM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const body = await request.json().catch(() => ({}));
+      const apiKey = request.headers.get("X-Marqit-Email-Key") || "";
+      // Enforce Anti-Slop gate before dispatch
+      const ev = evaluateArtifact(ws.brand_dna, "cold_email", "human_approved_send", body.text || "");
+      if (ev.verdict === "BLOCK") {
+        return respond(jsonRes({ error: `Compliance Gate Blocked: ${ev.hard_vetoes.join("; ")}` }, 409));
+      }
+      try {
+        const res = await dispatchByokEmail({
+          provider: body.provider || "resend",
+          apiKey,
+          from: body.from || "",
+          to: body.to || "",
+          subject: body.subject || "",
+          text: body.text || "",
+          workspaceId: ws.workspace_id,
+          dncList: ws.dnc || [],
+          publicBaseUrl: PUBLIC_BASE_URL,
+          dryRun: Boolean(body.dry_run || !apiKey),
+        });
+        if (res.mode === "live_sent") {
+          const fakeCard = {
+            id: crypto.randomUUID(),
+            artifact_sha256: await sha256Hex(`${res.provider}|${res.to}|${body.subject}`),
+            verdict: "SHIP",
+          };
+          await appendReceipt(ws, fakeCard, `email_${res.provider}:${res.to}`);
+          await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+        }
+        return respond(jsonRes({ ...res, gate: { verdict: ev.verdict, voice_score: ev.voice_score, anti_slop_score: ev.anti_slop_score } }));
+      } catch (err) {
+        return respond(jsonRes({ error: err.message }, err.status || 400));
+      }
+    }
+
+    // Direct CMS Draft Publisher (WordPress REST / Webflow CMS / Custom Webhook, Draft-Only)
+    const wsCmsPubM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/connectors\/cms\/publish$/);
+    if (method === "POST" && wsCmsPubM) {
+      const ws = await loadSessionWorkspace(env, session, wsCmsPubM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const body = await request.json().catch(() => ({}));
+      const token = request.headers.get("X-Marqit-Cms-Token") || "";
+      try {
+        const res = await publishCmsDraft(
+          {
+            platform: body.platform || "wordpress",
+            endpointUrl: body.endpoint_url || "",
+            collectionId: body.collection_id || "",
+            token,
+            title: body.title || `${ws.brand_dna.brand_name} AI Search Comparison`,
+            bodyMarkdown: body.body || ws.latest_audit?.aeo?.generated_llms_full_txt || "",
+            slug: body.slug || "",
+            dryRun: Boolean(body.dry_run || !body.endpoint_url),
+          },
+          normalizeAndCheckUrl
+        );
+        return respond(jsonRes(res));
+      } catch (err) {
+        return respond(jsonRes({ error: err.message }, 400));
+      }
+    }
+
+    // Creator Tax Compliance Toggle (W-9 / W-8BEN) & Consolidated Single-Vendor Invoice
+    const wsDealTaxM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/ugc\/deals\/([^/]+)\/tax-form$/);
+    if (method === "POST" && wsDealTaxM) {
+      const ws = await loadSessionWorkspace(env, session, wsDealTaxM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const deal = (ws.creator_deals || []).find((d) => d.id === wsDealTaxM[2]);
+      if (!deal) return respond(jsonRes({ error: "Deal not found" }, 404));
+      const body = await request.json().catch(() => ({}));
+      deal.tax_form_status = body.status === "verified" ? "verified" : "pending";
+      deal.tax_form_type = body.form_type || "W-9";
+      deal.updated_at = new Date().toISOString();
+      await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+      return respond(jsonRes({ ok: true, deal }));
+    }
+
+    const wsInvoiceM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/ugc\/invoice$/);
+    if (method === "POST" && wsInvoiceM) {
+      const ws = await loadSessionWorkspace(env, session, wsInvoiceM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const body = await request.json().catch(() => ({}));
+      const token = `inv_${(await sha256Hex(`${ws.workspace_id}|inv|${Date.now()}`)).slice(0, 10)}`;
+      const deals = ws.creator_deals || [];
+      const totalCents = deals.reduce((a, d) => a + Number(d.agreed_total_cents || 0), 0);
+      const inv = {
+        token,
+        invoice_number: `MQT-${new Date().toISOString().slice(0, 7).replace("-", "")}-${token.slice(4, 8).toUpperCase()}`,
+        brand_name: ws.brand_dna?.brand_name || "Brand",
+        domain: ws.brand_dna?.domain || "",
+        agency_name: String(body.agency_name || "").trim() || "Marqit Consolidated Billing",
+        total_cents: totalCents,
+        platform_fee_cents: 0,
+        deals,
+        created_at: new Date().toISOString(),
+      };
+      await kvPutJson(env, `pub_invoice:${token}`, inv, 86400 * 30);
+      const csvRows = [
+        "Creator,Handle,Channel,Status,FTC_Verified,Tax_Form,Amount_USD,Marqit_Fee_USD",
+        ...deals.map((d) =>
+          [
+            `"${String(d.creator_name || "").replace(/"/g, '""')}"`,
+            d.creator_handle,
+            d.channel,
+            d.status,
+            d.ftc_verified ? "YES" : "NO",
+            d.tax_form_status || "pending",
+            (Number(d.agreed_total_cents || 0) / 100).toFixed(2),
+            "0.00",
+          ].join(",")
+        ),
+      ].join("\n");
+      return respond(jsonRes({ token, invoice_number: inv.invoice_number, invoice_url: `${PUBLIC_BASE_URL}/invoice/${token}`, total_usd: Number((totalCents / 100).toFixed(2)), csv: csvRows }));
     }
 
     // Fallback: serve static assets from Cloudflare Workers Static Assets

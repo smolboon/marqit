@@ -896,7 +896,7 @@
       cursor: JSON.stringify({ mcpServers: { marqit: { url: `${origin}/mcp`, transport: "http" } } }, null, 2),
       github_ci: `# .github/workflows/marqit-aeo-check.yml\non: [pull_request]\njobs:\n  aeo_gate:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          V=$(curl -sS -X POST ${origin}/api/audit/instant \\\n            -H 'Content-Type: application/json' \\\n            -d '{"url":"https://yourcompany.com"}' | jq -r '.aeo.verdict')\n          [ "$V" != "BLOCK" ]`,
       ai_business: `curl -sS ${origin}/.well-known/ai-business.json | jq .`,
-      llms: `Read ${origin}/llms-full.txt and connect to ${origin}/mcp (14 tools across SEO, AEO & GTM).`,
+      llms: `Read ${origin}/llms-full.txt and connect to ${origin}/mcp (16 tools across SEO, AEO, GTM, Connectors & Agency OS).`,
     };
     let activeMcpClient = "claude_code";
     const mcpBox = document.getElementById("mcp-preview-box");
@@ -1400,7 +1400,7 @@
 
     // Channel-Native Rich Deliverable Renderer
     function renderRichCardPreview(card) {
-      const text = card.preview_markdown || "";
+      const text = String(card.preview_markdown ?? card.preview_payload?.body ?? "");
       const matches = card.preview_payload?.gate_matches || [];
       const ch = String(card.channel || "").toLowerCase();
 
@@ -1515,8 +1515,9 @@
         return;
       }
 
-      const words = selected.preview_markdown.trim() ? selected.preview_markdown.trim().split(/\s+/).length : 0;
-      const chars = selected.preview_markdown.length;
+      const cardMd = String(selected.preview_markdown ?? selected.preview_payload?.body ?? "");
+      const words = cardMd.trim() ? cardMd.trim().split(/\s+/).length : 0;
+      const chars = cardMd.length;
       const issues = selected.preview_payload?.gate_issues || [];
       const secsLeft = selected.execute_after
         ? Math.max(0, Math.ceil((new Date(selected.execute_after).getTime() - Date.now()) / 1000))
@@ -1551,7 +1552,7 @@
         </div>
 
         <div id="card-rich-view" class="${state.queueViewMode === "preview" ? "" : "hidden"}">${renderRichCardPreview(selected)}</div>
-        <textarea id="card-editor" class="textarea-box ${state.queueViewMode === "edit" ? "" : "hidden"}">${esc(selected.preview_markdown)}</textarea>
+        <textarea id="card-editor" class="textarea-box ${state.queueViewMode === "edit" ? "" : "hidden"}">${esc(cardMd)}</textarea>
 
         ${selected.state === "approved_grace_buffer" ? `
           <div class="countdown-bar" id="grace-countdown-bar" data-card-id="${esc(selected.id)}" data-execute-after="${esc(selected.execute_after || "")}">
@@ -2057,6 +2058,30 @@
     function renderSeoSuite() {
       const o = state.overview;
       if (!o) return;
+      const cwvBar = document.getElementById("cwv-live-bar");
+      if (cwvBar) {
+        const lc = o.live_cwv;
+        if (lc && lc.live_google_psi) {
+          cwvBar.classList.remove("hidden");
+          cwvBar.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <span class="badge badge-ship">Live Google PSI (Mobile)</span>
+                <span class="badge badge-neutral">Perf ${esc(lc.performance_score)}/100</span>
+                <span class="badge badge-neutral">SEO ${esc(lc.seo_score)}/100</span>
+                <span class="badge badge-neutral">A11y ${esc(lc.accessibility_score)}/100</span>
+              </div>
+              <div class="mono" style="font-size:11.5px;color:var(--ink-secondary);">
+                LCP <strong>${esc(lc.lcp || "--")}</strong> &middot; FCP <strong>${esc(lc.fcp || "--")}</strong> &middot; CLS <strong>${esc(lc.cls || "--")}</strong> &middot; TBT <strong>${esc(lc.tbt || "--")}</strong> &middot; CrUX: ${esc(lc.crux_overall || "N/A")}
+              </div>
+            </div>`;
+        } else if (lc && lc.note) {
+          cwvBar.classList.remove("hidden");
+          cwvBar.innerHTML = `<span class="badge badge-amber" style="margin-right:8px;">Google PSI</span><span style="color:var(--ink-secondary);">${esc(lc.note)}</span>`;
+        } else {
+          cwvBar.classList.add("hidden");
+        }
+      }
       const dc = o.deep_crawl;
       const badge = document.getElementById("deep-crawl-badge");
       const body = document.getElementById("deep-crawl-body");
@@ -2521,6 +2546,13 @@
 
       const deals = o.creator_deals || [];
       document.getElementById("dash-deals-list").innerHTML = deals.map(d => {
+        const taxVerified = d.tax_form_status === "verified";
+        const needs1099 = Number(d.agreed_total_cents || 0) >= 60000;
+        const taxBadge = taxVerified
+          ? `<span class="badge badge-ship">${esc(d.tax_form_type || "W-9")} &check;</span>`
+          : needs1099
+            ? `<span class="badge badge-amber">1099-NEC Req.</span>`
+            : `<span class="badge badge-neutral">W-9 Optional (&lt;$600)</span>`;
         let actionHtml = "";
         if (d.status === "booked") {
           actionHtml = `<button type="button" class="btn btn-dark btn-xs" data-adv-deal="${esc(d.id)}" data-adv-next="brief_sent" data-brief-url="${esc(d.brief_url || "")}">Send Brief &amp; Copy Link</button>`;
@@ -2542,7 +2574,9 @@
                 <strong>${esc(d.creator_name)}</strong>
                 <span class="mono" style="font-size:11.5px;color:var(--ink-muted);">(${esc(d.creator_handle)} &middot; code ${esc(d.promo_code)})</span>
               </div>
-              <div style="display:flex;gap:6px;align-items:center;">
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                ${taxBadge}
+                <button type="button" class="btn btn-ghost btn-xs" data-toggle-tax="${esc(d.id)}" data-tax-next="${taxVerified ? "pending" : "verified"}">${taxVerified ? "Reset W-9" : "Mark W-9 Verified"}</button>
                 ${d.brief_url ? `<a href="${esc(d.brief_url)}" target="_blank" rel="noopener" class="btn btn-ghost btn-xs">Brief &nearr;</a>` : ""}
                 <span class="badge ${d.status === "paid" ? "badge-ship" : "badge-amber"}">${esc(d.status)}</span>
                 <strong class="mono">$${(d.agreed_total_cents / 100).toFixed(0)}</strong>
@@ -2551,6 +2585,22 @@
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">${actionHtml}</div>
           </div>`;
       }).join("") || `<div style="font-size:13px;color:var(--ink-muted);">No active creator deals yet. Score a creator above or click "Book to 0% Escrow" to test the full FTC-gated escrow FSM.</div>`;
+
+      document.querySelectorAll("[data-toggle-tax]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const dealId = btn.dataset.toggleTax;
+          const status = btn.dataset.taxNext;
+          const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/ugc/deals/${dealId}/tax-form`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ status, form_type: "W-9" }),
+          });
+          if (res.ok) {
+            showToast(status === "verified" ? "Marked creator W-9/W-8BEN verified for 1099-NEC export." : "Reset W-9 form status to pending.");
+            await loadOverview(state.workspaceId);
+          }
+        });
+      });
 
       document.querySelectorAll("[data-adv-deal]").forEach(btn => {
         btn.addEventListener("click", async () => {
@@ -2702,6 +2752,24 @@
           await loadOverview(state.workspaceId);
         }
       });
+
+      // Render Zero-Code Hosted Agentic Web Proxy URLs for active domain
+      const proxyBox = document.getElementById("hosted-proxy-box");
+      if (proxyBox) {
+        const dom = state.overview.brand_dna?.domain || "marqit.si";
+        const base = `${window.location.origin}/proxy/${encodeURIComponent(dom)}`;
+        const proxyFiles = [
+          { label: "/llms.txt", href: `${base}/llms.txt` },
+          { label: "/llms-full.txt", href: `${base}/llms-full.txt` },
+          { label: "/ai-business.json", href: `${base}/ai-business.json` },
+          { label: "/schema.jsonld", href: `${base}/schema.jsonld` },
+        ];
+        proxyBox.innerHTML = proxyFiles.map(f => `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;background:var(--bg-canvas);border:1px solid var(--line);">
+            <span style="color:var(--ink-primary);font-weight:500;">${esc(f.label)}</span>
+            <a href="${esc(f.href)}" target="_blank" rel="noopener" style="color:var(--ink-secondary);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(f.href)} &nearr;</a>
+          </div>`).join("");
+      }
 
       // Render Slack / Discord / Zapier Webhook State
       const wh = state.overview.webhooks || {};
@@ -3231,11 +3299,16 @@
       const q = String(query || "").toLowerCase().trim();
       const actions = [
         { label: "Go to Autopilot Queue", meta: "Tab 1", run: () => switchTab("queue") },
-        { label: "Go to Scoreboard & Live AI Citation Probes", meta: "Tab 2", run: () => switchTab("scoreboard") },
-        { label: "Go to Editable Brand DNA Vault", meta: "Tab 3", run: () => switchTab("brand") },
-        { label: "Go to Playbooks & 48 Skills", meta: "Tab 4", run: () => switchTab("skills") },
-        { label: "Go to BYOC Creator Ops & Escrow", meta: "Tab 5", run: () => switchTab("creators") },
-        { label: "Go to Lifecycle, Policy & MCP", meta: "Tab 6", run: () => switchTab("lifecycle") },
+        { label: "Go to Full-Suite SEO OS (Deep Crawler, CWV, pSEO)", meta: "Tab 2", run: () => switchTab("seo") },
+        { label: "Go to Full-Suite AEO OS (RAG, Citations, Beacon)", meta: "Tab 3", run: () => switchTab("scoreboard") },
+        { label: "Go to GTM Signals, Deliverability & CRM", meta: "Tab 4", run: () => switchTab("gtm") },
+        { label: "Go to Editable Brand DNA Vault", meta: "Tab 5", run: () => switchTab("brand") },
+        { label: "Go to Playbooks & 48 Skills", meta: "Tab 6", run: () => switchTab("skills") },
+        { label: "Go to BYOC Creator Ops, W-9 & Consolidated Invoice", meta: "Tab 7", run: () => switchTab("creators") },
+        { label: "Go to Ship & Connect (GitHub PR, Email, Proxy, CMS, 16-Tool MCP)", meta: "Tab 8", run: () => switchTab("lifecycle") },
+        { label: "Open Multi-Client Agency Portfolio Rollup", meta: "Agency OS", run: () => openPortfolioModal() },
+        { label: "Fetch Live Google Core Web Vitals (PSI)", meta: "SEO Suite", run: () => { switchTab("seo"); document.getElementById("cwv-live-btn")?.click(); } },
+        { label: "Generate Consolidated Creator Invoice PDF ($0 Fee)", meta: "Creators", run: () => document.getElementById("gen-invoice-btn")?.click() },
         { label: "Share Zero-Login Client Approval Link", meta: "Client Portal", run: () => openReviewModal() },
         { label: "Re-Scan Active Domain & Record Delta", meta: "History", run: () => document.getElementById("rescan-now-btn")?.click() },
         { label: "Generate White-Label Executive Proof Report", meta: "PDF / Share", run: () => document.getElementById("gen-exec-report-btn")?.click() },
@@ -3306,6 +3379,8 @@
         cmdModal?.classList.add("hidden");
         byokModal?.classList.add("hidden");
         reviewModal?.classList.add("hidden");
+        document.getElementById("kit-modal")?.classList.add("hidden");
+        document.getElementById("portfolio-modal")?.classList.add("hidden");
         return;
       }
       if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
@@ -3544,6 +3619,237 @@
         await loadOverview(state.workspaceId);
       }
     });
+
+    // ==================== WAVE 3 & 4 EXECUTION CONNECTORS & AGENCY OS BINDINGS ====================
+    const portfolioModal = document.getElementById("portfolio-modal");
+    async function openPortfolioModal() {
+      const body = document.getElementById("portfolio-modal-body");
+      if (body) body.innerHTML = `<div class="mono" style="font-size:12px;color:var(--ink-muted);padding:12px 0;">Loading multi-client executive rollup...</div>`;
+      portfolioModal?.classList.remove("hidden");
+      try {
+        const res = await fetch("/api/v1/agency/portfolio");
+        const p = await res.json();
+        if (!res.ok) {
+          if (body) body.innerHTML = `<div style="color:var(--status-err);font-size:13px;">${esc(p.error || "Failed to load portfolio")}</div>`;
+          return;
+        }
+        if (body) {
+          body.innerHTML = `
+            <div class="kpi-grid" style="margin-bottom:16px;">
+              <div class="kpi-card"><div class="cell-kicker"><span>Client Workspaces</span><span class="badge badge-ship">Live</span></div><div class="kpi-val">${esc(p.total_workspaces)}</div><div class="mono" style="font-size:11px;color:var(--ink-muted);">Isolated per session</div></div>
+              <div class="kpi-card"><div class="cell-kicker"><span>Avg AI Readiness</span><span class="badge badge-emerald">AEO</span></div><div class="kpi-val">${esc(p.avg_aeo_score)}</div><div class="mono" style="font-size:11px;color:var(--ink-muted);">Across active portfolio</div></div>
+              <div class="kpi-card"><div class="cell-kicker"><span>Total Open Pipeline</span><span class="badge badge-neutral">CRM</span></div><div class="kpi-val">$${Number(p.total_open_pipeline_usd || 0).toLocaleString()}</div><div class="mono" style="font-size:11px;color:var(--ink-muted);">Won: $${Number(p.total_closed_won_usd || 0).toLocaleString()}</div></div>
+              <div class="kpi-card"><div class="cell-kicker"><span>AI Referral Sessions</span><span class="badge badge-neutral">Beacon</span></div><div class="kpi-val">${esc(p.total_ai_referrals || 0)}</div><div class="mono" style="font-size:11px;color:var(--ink-muted);">ChatGPT / Perplexity / Claude</div></div>
+            </div>
+            <div style="overflow-x:auto;border:1px solid var(--line);border-radius:12px;">
+              <table class="crawl-table">
+                <thead>
+                  <tr><th>Workspace</th><th>AEO / SEO</th><th>X-Ray / DNS</th><th>Queue</th><th>Pipeline</th><th>Action</th></tr>
+                </thead>
+                <tbody>
+                  ${(p.workspaces || []).map(w => `
+                    <tr>
+                      <td><strong>${esc(w.brand_name)}</strong><div class="mono" style="font-size:11px;color:var(--ink-muted);">${esc(w.domain)} &middot; ${esc(w.category)}</div></td>
+                      <td class="mono"><strong>${w.aeo_score ?? "--"}</strong> / ${w.seo_score ?? "--"}</td>
+                      <td class="mono"><span class="badge badge-neutral">${esc(w.xray_grade)}</span> &middot; DNS ${esc(w.deliverability_grade)}</td>
+                      <td class="mono">${w.shipped_actions} shipped &middot; ${w.pending_actions} pending</td>
+                      <td class="mono">$${Number(w.open_pipeline_usd || 0).toLocaleString()}</td>
+                      <td style="white-space:nowrap;">
+                        <button type="button" class="btn btn-dark btn-xs" data-portfolio-switch="${esc(w.workspace_id)}">${w.workspace_id === state.workspaceId ? "Active" : "Switch \u2192"}</button>
+                        ${w.latest_review_url ? `<a href="${esc(w.latest_review_url)}" target="_blank" rel="noopener" class="btn btn-ghost btn-xs">Review &nearr;</a>` : ""}
+                      </td>
+                    </tr>`).join("")}
+                </tbody>
+              </table>
+            </div>`;
+          body.querySelectorAll("[data-portfolio-switch]").forEach(btn => {
+            btn.addEventListener("click", async () => {
+              const id = btn.dataset.portfolioSwitch;
+              portfolioModal?.classList.add("hidden");
+              if (id && id !== state.workspaceId) {
+                state.workspaceId = id;
+                state.selectedCardId = null;
+                const sel = document.getElementById("workspace-select");
+                if (sel) sel.value = id;
+                await loadOverview(id);
+                showToast("Switched active client workspace.");
+              }
+            });
+          });
+        }
+      } catch (err) {
+        if (body) body.innerHTML = `<div style="color:var(--status-err);font-size:13px;">${esc(err.message)}</div>`;
+      }
+    }
+    document.getElementById("open-portfolio-btn")?.addEventListener("click", openPortfolioModal);
+    document.getElementById("portfolio-modal-close")?.addEventListener("click", () => portfolioModal?.classList.add("hidden"));
+    portfolioModal?.addEventListener("click", e => { if (e.target === portfolioModal) portfolioModal.classList.add("hidden"); });
+
+    // Live Google PageSpeed Insights v5 / Real Core Web Vitals
+    document.getElementById("cwv-live-btn")?.addEventListener("click", async () => {
+      const btn = document.getElementById("cwv-live-btn");
+      btn.disabled = true;
+      btn.textContent = "Querying Google PSI...";
+      try {
+        const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/seo/cwv-live`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        });
+        const d = await res.json();
+        if (!res.ok) { showToast(d.error || "Google PSI failed"); return; }
+        showToast(d.live_google_psi
+          ? `Live Google PSI (Mobile): Perf ${d.performance_score}/100 · LCP ${d.lcp} · CLS ${d.cls}`
+          : (d.note || "Google PSI quota note displayed."));
+        await loadOverview(state.workspaceId);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Live Google CWV (PSI)";
+      }
+    });
+
+    // Consolidated Single-Vendor Creator Invoice PDF & CSV Export (0% Marqit Fee)
+    document.getElementById("gen-invoice-btn")?.addEventListener("click", async () => {
+      const btn = document.getElementById("gen-invoice-btn");
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/ugc/invoice`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        });
+        const d = await res.json();
+        if (!res.ok) { showToast(d.error || "Invoice generation failed"); return; }
+        navigator.clipboard?.writeText(d.invoice_url);
+        window.open(d.invoice_url, "_blank", "noopener");
+        showToast(`Invoice ${d.invoice_number} ($${Number(d.total_usd || 0).toFixed(2)}, $0.00 fee) opened & copied!`);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById("export-deals-csv-btn")?.addEventListener("click", async () => {
+      const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/ugc/invoice`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const d = await res.json();
+      if (res.ok && d.csv) {
+        const dom = state.overview?.brand_dna?.domain || "marqit";
+        downloadTextFile(`${dom}-creator-payouts-1099.csv`, d.csv);
+        showToast(`Exported ${dom}-creator-payouts-1099.csv (W-9 & FTC status included).`);
+      }
+    });
+
+    // 1-Click Live GitHub PR Bot (Session-only PAT via header, never stored on server)
+    async function runGithubPrConnector(dryRun) {
+      const ownerIn = document.getElementById("gh-owner-input");
+      const repoIn = document.getElementById("gh-repo-input");
+      const branchIn = document.getElementById("gh-branch-input");
+      const patIn = document.getElementById("gh-pat-input");
+      const out = document.getElementById("gh-pr-output");
+      const domSlug = (state.overview?.brand_dna?.domain || "marqit").replace(/[^a-z0-9]+/gi, "-").toLowerCase();
+      const owner = (ownerIn?.value.trim() || (dryRun ? "acme" : ""));
+      const repo = (repoIn?.value.trim() || (dryRun ? `${domSlug}-web` : ""));
+      const baseBranch = branchIn?.value.trim() || "main";
+      const token = patIn?.value.trim() || "";
+      if (!owner || !repo) { showToast("Enter GitHub owner and repository name."); return; }
+      const headers = { "Content-Type": "application/json" };
+      if (token && !dryRun) headers["X-Marqit-Github-Token"] = token;
+      const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/connectors/github/open-pr`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ owner, repo, base_branch: baseBranch, dry_run: Boolean(dryRun || !token) }),
+      });
+      const data = await res.json();
+      if (out) {
+        out.classList.remove("hidden");
+        out.textContent = JSON.stringify(data, null, 2);
+      }
+      if (!res.ok) { showToast(data.error || "GitHub PR Bot failed"); return; }
+      if (data.mode === "live_pr_opened" && data.pr_url) {
+        navigator.clipboard?.writeText(data.pr_url);
+        showToast(`Opened live GitHub PR #${data.pr_number} (${data.committed_files?.length || 5} files) & copied URL!`);
+        await loadOverview(state.workspaceId);
+      } else {
+        showToast(`GitHub PR Dry-Run ready (${data.files?.length || 5} Agentic Kit files on ${data.repo}).`);
+      }
+    }
+    document.getElementById("gh-pr-dry-btn")?.addEventListener("click", () => runGithubPrConnector(true));
+    document.getElementById("gh-pr-form")?.addEventListener("submit", (e) => { e.preventDefault(); runGithubPrConnector(false); });
+
+    // Real BYOK Email Dispatch (Resend / Postmark — Fail-Closed DNC + RFC 8058 + Anti-Slop)
+    async function runEmailConnector(dryRun) {
+      const provider = document.getElementById("em-provider")?.value || "resend";
+      const apiKey = document.getElementById("em-key-input")?.value.trim() || "";
+      const dom = state.overview?.brand_dna?.domain || "marqit.si";
+      const from = document.getElementById("em-from-input")?.value.trim() || (dryRun ? `founder@${dom}` : "");
+      const to = document.getElementById("em-to-input")?.value.trim() || (dryRun ? "buyer@example.com" : "");
+      const subject = document.getElementById("em-subject-input")?.value.trim() || (dryRun ? `Quick AI search note for ${dom}` : "");
+      const text = document.getElementById("em-body-input")?.value.trim() || (dryRun ? `Hi — noticed your site is missing /llms.txt and structured JSON-LD for AI search bots. Happy to share the 3-minute fix kit if useful.` : "");
+      const out = document.getElementById("em-output");
+      const headers = { "Content-Type": "application/json" };
+      if (apiKey && !dryRun) headers["X-Marqit-Email-Key"] = apiKey;
+      const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/connectors/email/send`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ provider, from, to, subject, text, dry_run: Boolean(dryRun || !apiKey) }),
+      });
+      const data = await res.json();
+      if (out) {
+        out.classList.remove("hidden");
+        out.textContent = JSON.stringify(data, null, 2);
+      }
+      if (!res.ok) { showToast(data.error || "Email dispatch blocked"); return; }
+      if (data.mode === "live_sent") {
+        showToast(`Sent live via ${data.provider.toUpperCase()} ($0 markup · ID ${data.message_id}).`);
+        await loadOverview(state.workspaceId);
+      } else {
+        showToast(`Email Dry-Run CLEAR — DNC passed, RFC 8058 headers attached (${data.word_count} words).`);
+      }
+    }
+    document.getElementById("em-dry-btn")?.addEventListener("click", () => runEmailConnector(true));
+    document.getElementById("email-dispatch-form")?.addEventListener("submit", (e) => { e.preventDefault(); runEmailConnector(false); });
+
+    // Zero-Code Hosted Agentic Web Proxy Copy Snippet
+    document.getElementById("copy-proxy-snippet-btn")?.addEventListener("click", () => {
+      const dom = state.overview?.brand_dna?.domain || "marqit.si";
+      const base = `${window.location.origin}/proxy/${encodeURIComponent(dom)}`;
+      const snippet = [
+        `<link rel="alternate" type="text/markdown" href="${base}/llms-full.txt" title="LLM Context" />`,
+        `<link rel="alternate" type="application/json" href="${base}/ai-business.json" title="AI Business Manifest" />`,
+      ].join("\n");
+      navigator.clipboard?.writeText(snippet);
+      showToast(`Copied 1-line Hosted Agentic Proxy <link> tags for ${dom}!`);
+    });
+
+    // Direct CMS Draft Publisher (WordPress REST / Webflow CMS v2 / Webhook — Always Draft-Only)
+    async function runCmsConnector(dryRun) {
+      const platform = document.getElementById("cms-platform")?.value || "wordpress";
+      const token = document.getElementById("cms-token-input")?.value.trim() || "";
+      const endpointUrl = document.getElementById("cms-endpoint-input")?.value.trim() || "";
+      const title = document.getElementById("cms-title-input")?.value.trim() || `${state.overview?.brand_dna?.brand_name || "Brand"} AI Search Comparison Guide`;
+      const out = document.getElementById("cms-output");
+      const headers = { "Content-Type": "application/json" };
+      if (token && !dryRun) headers["X-Marqit-Cms-Token"] = token;
+      const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/connectors/cms/publish`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ platform, endpoint_url: endpointUrl, title, dry_run: Boolean(dryRun || !endpointUrl) }),
+      });
+      const data = await res.json();
+      if (out) {
+        out.classList.remove("hidden");
+        out.textContent = JSON.stringify(data, null, 2);
+      }
+      if (!res.ok) { showToast(data.error || "CMS draft push failed"); return; }
+      showToast(data.mode === "live_draft_published"
+        ? `Pushed live DRAFT to ${platform.toUpperCase()} (HTTP ${data.status}).`
+        : `CMS Draft JSON preview ready (${platform} · enforced draft_only).`);
+    }
+    document.getElementById("cms-dry-btn")?.addEventListener("click", () => runCmsConnector(true));
+    document.getElementById("cms-pub-form")?.addEventListener("submit", (e) => { e.preventDefault(); runCmsConnector(false); });
 
     loadWorkspaces();
     loadSkills();
