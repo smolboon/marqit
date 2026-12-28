@@ -93,15 +93,15 @@ Modern growth teams juggle 6–10 disconnected subscriptions across technical SE
 
 Marqit pairs a clean-room **8-crate Rust Edition 2024** core (for self-hosted, local-first SQLite execution) with a modular **Cloudflare Workers + KV + Static Assets** edge runtime serving the exact same UI, security invariants, and MCP contract globally.
 
-```mermaid
-flowchart LR
-    U[Browser / AI Agent via MCP] --> Edge[Cloudflare Worker or Rust Axum Server]
-    Edge --> Guard[4-Layer SSRF + Anti-Slop + Fail-Closed DNC]
-    Guard --> Engines[SEO / AEO / GTM / Creator / 48 Skills]
-    Engines --> Store[(Cloudflare KV or SQLite WAL)]
-    Engines --> Queue[Autopilot Queue + SHA-256 Receipts]
-    Queue --> Ship[GitHub PR Bot / BYOK Email / CMS Draft / Hosted Proxy]
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/architecture-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/architecture-light.svg" />
+    <img src="assets/architecture-light.svg" alt="Marqit System Architecture — generated with Archify" width="100%" />
+  </picture>
+</p>
+
+> *Architecture diagram generated with [Archify](https://github.com/tt-a1i/archify) from repository source. Both the Cloudflare Edge Worker and self-hosted Rust Axum server expose the same HTTP API, `/proxy/<domain>/*` manifest proxy, and 18-tool `POST /mcp` interface; every crawl, draft, and outbound call passes deterministic SSRF, Anti-Slop, FTC `#ad`, and fail-closed DNC gates before staging 11-state `ActionCard` items for human-approved connector dispatch and SHA-256 receipt logging.*
 
 ### Key Components
 
@@ -119,7 +119,7 @@ flowchart LR
 
 ```text
 marqit/
-├── assets/                     # Brand logo SVG and Command Center demo screenshot
+├── assets/                     # Brand logo, Command Center demo, and Archify architecture SVGs
 ├── cloudflare/                 # Cloudflare Workers modular ESM edge runtime
 │   ├── worker.js               # Main HTTP router, session isolation, 18-tool MCP, cron monitor
 │   ├── seo-suite.js            # BFS crawler, CWV telemetry, semantic optimizer, 5-gram pSEO
