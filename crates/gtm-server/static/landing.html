@@ -3,14 +3,16 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Marqit | Drop your URL. Run GTM on autopilot.</title>
-  <meta name="description" content="Turn one URL into AI search visibility, merge-ready SEO fixes, vetted creator briefs, and lifecycle flows—at 0% data and escrow markup." />
+  <title>Marqit | When buyers ask AI, make them choose you.</title>
+  <meta name="description" content="See what ChatGPT, Perplexity & AI agents actually read on your site. Ship your 6-file Agentic Web Kit, beat rivals in live AI battles, and run GTM at 0% markup." />
   <link rel="canonical" href="https://marqit.si/" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23111111'/%3E%3Cpath d='M8.5 23V11.5L15.5 19L23.5 10' stroke='%23FFFFFF' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Cpath d='M23.5 15V23' stroke='%23FFFFFF' stroke-opacity='0.42' stroke-width='2.4' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='23.5' cy='10' r='2.6' fill='%237DFFA8'/%3E%3C/svg%3E" />
   <link rel="alternate" type="text/markdown" href="/llms.txt" title="LLM Context" />
+  <link rel="alternate" type="text/markdown" href="/llms-full.txt" title="LLM Full Knowledge Base" />
+  <link rel="alternate" type="application/json" href="/.well-known/ai-business.json" title="AI Business Manifest" />
   <meta property="og:url" content="https://marqit.si/" />
-  <meta property="og:title" content="Marqit | Drop your URL. Run GTM on autopilot." />
-  <meta property="og:description" content="Turn one domain into AI search citations, technical SEO patches, creator ops, and lifecycle flows with human-first guardrails and 0% markup." />
+  <meta property="og:title" content="Marqit | When buyers ask AI, make them choose you." />
+  <meta property="og:description" content="Drop your URL to run an AI Agent X-Ray, ship your 6-file Agentic Web Kit, battle competitors head-to-head, and run GTM at 0% markup." />
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="stylesheet" href="/static/styles.css" />
@@ -93,6 +95,14 @@
               "@type": "Answer",
               "text": "Both. Marqit Cloud runs globally on Cloudflare Edge with per-session workspace isolation, live multi-page audits, shareable report permalinks, and instant setup. Teams that want local SQLite storage and zero external data sharing can compile and self-host the open-core Rust binary."
             }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Marqit work for e-commerce, local businesses, agencies, and non-technical teams?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Marqit automatically classifies your business vertical and CMS on URL drop—generating OnlineStore, LocalBusiness, ProfessionalService, or SoftwareApplication JSON-LD, a 6-file Agentic Web Kit (/llms-full.txt and /.well-known/ai-business.json), copy-paste Shopify, Webflow, and WordPress install guides, and zero-login Client Review Portals."
+            }
           }
         ]
       }
@@ -115,11 +125,11 @@
         </svg>
         <span>Marqit</span>
       </a>
-      <a href="#hero-url">Live Audit</a>
+      <a href="#hero-url">AI X-Ray</a>
+      <a href="#battle">AI Battle</a>
+      <a href="#verticals">Every Industry</a>
       <a href="#pillars">Flywheel</a>
-      <a href="#benchmark">AEO Proof</a>
-      <a href="#economics">0% Markup</a>
-      <a href="#creators">Creator Ops</a>
+      <a href="#economics">ROI &amp; 0%</a>
       <a href="#pricing">Pricing</a>
       <span class="kindred-nav-right">
         <a href="/dashboard" class="kindred-signin">Command Center</a>
@@ -132,39 +142,39 @@
     </nav>
 
     <div id="hero-mobile-drawer" class="kindred-mobile-drawer hidden">
-      <a href="#hero-url">Live URL Audit</a>
+      <a href="#hero-url">Live AI Agent X-Ray</a>
+      <a href="#battle">Head-to-Head AI Battle</a>
+      <a href="#verticals">Built for Every Business</a>
       <a href="#pillars">The Citation Flywheel</a>
-      <a href="#benchmark">Before / After AEO Proof</a>
-      <a href="#economics">Stack Math &amp; 0% Markup</a>
-      <a href="#trust-ladder">Autopilot Guardrails</a>
+      <a href="#economics">ROI &amp; 0% Markup</a>
       <a href="#creators">Creator Ops</a>
       <a href="#pricing">Pricing</a>
     </div>
 
     <div class="kindred-copy">
-      <h1><span class="g">Drop your URL.</span>Run GTM on autopilot.</h1>
-      <p>Turn one domain into AI search visibility, merge-ready SEO fixes, creator briefs, and lifecycle flows&mdash;at 0% markup.</p>
+      <h1><span class="g">When buyers ask AI,</span>make them choose you.</h1>
+      <p>Drop your URL to X-Ray what ChatGPT, Perplexity &amp; AI agents actually read&mdash;then ship fixes, beat rivals, and run GTM at 0% markup.</p>
       <div class="kindred-cta">
         <form id="hero-inline-form" class="hero-url-pill">
-          <label for="hero-inline-input" class="sr-only">Enter your website URL</label>
-          <input id="hero-inline-input" name="url" type="text" inputmode="url" placeholder="yourcompany.com" autocomplete="off" required />
-          <button type="submit" id="hero-inline-btn">Audit Free &rarr;</button>
+          <label for="hero-inline-input" class="sr-only">Enter your business website URL</label>
+          <input id="hero-inline-input" name="url" type="text" inputmode="url" placeholder="yourbusiness.com" autocomplete="off" required />
+          <button type="submit" id="hero-inline-btn">X-Ray Free &rarr;</button>
         </form>
       </div>
-      <div class="hero-whisper" aria-label="Try example domains">
+      <div class="hero-whisper" aria-label="Try example domains across industries">
         <span>Try live:</span>
-        <button type="button" data-try-url="linear.app">linear.app</button>
+        <button type="button" data-try-url="shopify.com">shopify.com</button>
         <button type="button" data-try-url="resend.com">resend.com</button>
-        <button type="button" data-try-url="cal.com">cal.com</button>
+        <button type="button" data-try-url="allbirds.com">allbirds.com</button>
       </div>
     </div>
 
     <div class="kindred-logos" aria-label="Core capabilities">
-      <span><svg viewBox="0 0 20 20"><path d="M10 1a9 9 0 110 18 9 9 0 010-18zm0 3a6 6 0 100 12 6 6 0 000-12zm0 3a3 3 0 110 6 3 3 0 010-6z"/></svg>AI Search (AEO)</span>
-      <span><svg viewBox="0 0 20 20"><path d="M10 1l8 4.5v9L10 19l-8-4.5v-9zM10 6l-4 2.3v4.4L10 15l4-2.3V8.3z"/></svg>Technical SEO</span>
-      <span><svg viewBox="0 0 20 20"><path d="M1 5q4.5-3 9 0t9 0v3q-4.5 3-9 0t-9 0zm0 7q4.5-3 9 0t9 0v3q-4.5 3-9 0t-9 0z"/></svg>48 Playbooks</span>
-      <span><svg viewBox="0 0 20 20"><path d="M3 15c0-7 5-12 14-12-1 9-6 14-13 13l-1 2-2-1z"/></svg>Creator Ops</span>
-      <span><svg viewBox="0 0 20 20"><path d="M1 17L7 6l3 5 3-7 6 13z"/></svg>0% Markup</span>
+      <span><svg viewBox="0 0 20 20"><path d="M10 1a9 9 0 110 18 9 9 0 010-18zm0 3a6 6 0 100 12 6 6 0 000-12zm0 3a3 3 0 110 6 3 3 0 010-6z"/></svg>AI Agent X-Ray</span>
+      <span><svg viewBox="0 0 20 20"><path d="M10 1l8 4.5v9L10 19l-8-4.5v-9zM10 6l-4 2.3v4.4L10 15l4-2.3V8.3z"/></svg>6-File Agent Kit</span>
+      <span><svg viewBox="0 0 20 20"><path d="M1 5q4.5-3 9 0t9 0v3q-4.5 3-9 0t-9 0zm0 7q4.5-3 9 0t9 0v3q-4.5 3-9 0t-9 0z"/></svg>Live AI Battle</span>
+      <span><svg viewBox="0 0 20 20"><path d="M3 15c0-7 5-12 14-12-1 9-6 14-13 13l-1 2-2-1z"/></svg>0% Creator Ops</span>
+      <span><svg viewBox="0 0 20 20"><path d="M1 17L7 6l3 5 3-7 6 13z"/></svg>Client Portals</span>
       <span><svg viewBox="0 0 20 20"><path d="M10 1l9 4-9 4-9-4zm-9 8l9 4 9-4v3l-9 4-9-4zm0 5l9 4 9-4v2l-9 4-9-4z"/></svg>MCP Native</span>
     </div>
   </section>
@@ -186,12 +196,12 @@
       </div>
 
       <nav class="nav-links" aria-label="Primary navigation">
-        <a href="#hero-url">Audit</a>
+        <a href="#hero-url">AI X-Ray</a>
+        <a href="#battle">AI Battle</a>
+        <a href="#verticals">Industries</a>
         <a href="#pillars">Flywheel</a>
-        <a href="#benchmark">AEO Proof</a>
-        <a href="#economics">0% Markup</a>
-        <a href="#trust-ladder">Guardrails</a>
-        <a href="#creators">Creator Ops</a>
+        <a href="#economics">ROI &amp; 0%</a>
+        <a href="#creators">Creators</a>
         <a href="#pricing">Pricing</a>
       </nav>
 
@@ -338,6 +348,158 @@
                 <span class="badge badge-neutral">4 Lifecycle Flows Ready</span>
               </div>
             </article>
+          </div>
+
+          <!-- LIVE AI AGENT X-RAY LENS (WHAT CHATGPT, PERPLEXITY & AGENTS ACTUALLY SEE) -->
+          <div class="xray-panel" id="landing-xray-panel">
+            <div class="xray-header">
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <span class="grade-pill"><span>AI-ERA GRADE</span><span id="xray-grade-letter" class="grade-letter">B</span><span id="xray-grade-score">78/100</span></span>
+                <strong style="font-size:14px;">AI Agent X-Ray &middot; What AI Actually Reads Without JavaScript</strong>
+                <span id="xray-cms-badge" class="badge badge-neutral">Detected: Next.js</span>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <button type="button" id="xray-copy-snippet-btn" class="btn btn-ghost btn-xs">Copy 1-Line Head Snippet</button>
+                <button type="button" id="xray-copy-badge-btn" class="btn btn-dark btn-xs">Copy Live Verified Badge</button>
+              </div>
+            </div>
+
+            <div class="xray-grid">
+              <div class="xray-box">
+                <div class="cell-kicker"><span>6 Buying Signals AI Agents Check</span><span id="xray-signal-count" class="badge badge-emerald">4 / 6 Visible</span></div>
+                <div class="xray-signals" id="xray-signals-grid">
+                  <div class="xray-signal ok"><span>&check;</span><div><strong>Pricing / Offer Visible</strong><div class="mono" style="font-size:10.5px;color:var(--ink-muted);">Pricing terms found</div></div></div>
+                  <div class="xray-signal ok"><span>&check;</span><div><strong>Structured Schema Entity</strong><div class="mono" style="font-size:10.5px;color:var(--ink-muted);">Organization, WebSite</div></div></div>
+                  <div class="xray-signal miss"><span>&times;</span><div><strong>AI Knowledge Manifest</strong><div class="mono" style="font-size:10.5px;color:var(--ink-muted);">Missing /llms-full.txt &amp; ai-business.json</div></div></div>
+                  <div class="xray-signal ok"><span>&check;</span><div><strong>Answer-First FAQ</strong><div class="mono" style="font-size:10.5px;color:var(--ink-muted);">1 question heading</div></div></div>
+                  <div class="xray-signal miss"><span>&times;</span><div><strong>Third-Party Proof</strong><div class="mono" style="font-size:10.5px;color:var(--ink-muted);">Add verified customer/review proof</div></div></div>
+                  <div class="xray-signal ok"><span>&check;</span><div><strong>Direct Contact / CTA</strong><div class="mono" style="font-size:10.5px;color:var(--ink-muted);">Onboarding path visible</div></div></div>
+                </div>
+                <div id="xray-risks-list" style="margin-top:10px;font-size:12px;color:var(--status-warn);">
+                  <strong>Hallucination Risk:</strong> No <code>/llms-full.txt</code> or <code>/.well-known/ai-business.json</code> &mdash; AI models piece together fragments instead of your verified truth.
+                </div>
+              </div>
+
+              <div class="xray-box">
+                <div class="cell-kicker"><span>Raw Agent Token Extraction View</span><span id="xray-signal-ratio" class="badge badge-neutral">168 words &middot; Low JS risk</span></div>
+                <pre id="xray-raw-facts" class="xray-raw-term">ENTITY: AcmeCloud (acmecloud.dev)
+VERTICAL: Developer Tools
+HEADLINE: Ship production infrastructure without a DevOps hire
+READABLE WORDS: 168 words (SSR visible to AI bots)
+AI MANIFESTS: /llms.txt MISSING · /llms-full.txt MISSING · ai-business.json MISSING</pre>
+                <div class="badge-embed-row">
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <span class="mono" style="font-size:11px;color:var(--ink-muted);">Live Shield:</span>
+                    <img id="xray-badge-preview" src="/badge/marqit.si.svg" alt="Marqit AI-Ready Verified Shield" height="24" style="display:block;" />
+                  </div>
+                  <span class="mono" style="font-size:10.5px;color:var(--ink-muted);">Includes 6-file Agent Kit + Shopify/Webflow/WP/Next.js steps</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 1B: LIVE HEAD-TO-HEAD "YOU VS COMPETITOR" AI BATTLE -->
+    <section class="section section-white rv" id="battle">
+      <div class="container">
+        <div class="section-header section-header-center">
+          <div class="eyebrow">Live Dual-Domain Crawl &middot; Competitive FOMO</div>
+          <h2><span class="g">Are AI engines recommending</span> your rival instead of you?</h2>
+          <p>Drop your website next to any competitor. Marqit crawls both live in 3 seconds across AI bots, Agent X-Ray, SEO, and email trust&mdash;then gives you 3 concrete moves to take the #1 shortlist spot.</p>
+        </div>
+
+        <form id="battle-form" class="battle-form">
+          <label for="battle-your-url" class="sr-only">Your website URL</label>
+          <input id="battle-your-url" type="text" inputmode="url" placeholder="Your site (e.g. resend.com)" value="resend.com" required />
+          <span class="battle-vs-pill">VS</span>
+          <label for="battle-comp-url" class="sr-only">Competitor website URL</label>
+          <input id="battle-comp-url" type="text" inputmode="url" placeholder="Competitor (e.g. postmarkapp.com)" value="postmarkapp.com" required />
+          <button type="submit" id="battle-submit-btn" class="btn btn-dark">Run Live AI Battle &rarr;</button>
+        </form>
+
+        <div class="try-chips" style="margin-bottom:20px;">
+          <button type="button" class="chip" data-battle-pair="stripe.com|squareup.com">SaaS/Fintech: stripe.com vs squareup.com</button>
+          <button type="button" class="chip" data-battle-pair="allbirds.com|on.com">E-Commerce: allbirds.com vs on.com</button>
+          <button type="button" class="chip" data-battle-pair="resend.com|postmarkapp.com">DevTools: resend.com vs postmarkapp.com</button>
+        </div>
+
+        <div id="battle-results" class="battle-stage">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+            <div>
+              <span class="badge badge-emerald" id="battle-winner-badge">Ready to Crawl Both Live</span>
+              <strong id="battle-headline" style="margin-left:8px;font-size:15px;">Pick any preset above or enter your domain + rival to see who wins AI answers today.</strong>
+            </div>
+            <a id="battle-fix-cta" href="/dashboard?tab=brand" class="btn btn-ghost btn-xs">Stage X-vs-Y Page in Workspace &rarr;</a>
+          </div>
+          <div id="battle-columns" class="battle-columns hidden"></div>
+          <div id="battle-moves" class="hidden" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line);"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 1C: BUILT FOR EVERY BUSINESS IN THE AGE OF AI (4-VERTICAL SWITCHER) -->
+    <section class="section rv" id="verticals">
+      <div class="container">
+        <div class="section-header">
+          <div class="eyebrow">Universal AI-Era Operating System &middot; Every Industry</div>
+          <h2><span class="g">Not just for Silicon Valley SaaS.</span> Built for every modern business.</h2>
+          <p>Marqit auto-detects your industry and CMS on URL drop&mdash;compiling tailored Schema.org entities, factual <code>/llms-full.txt</code> dossiers, zero-code copy-paste snippets, and proof workflows for your exact business model.</p>
+        </div>
+
+        <div class="vertical-tabs" role="tablist" aria-label="Business verticals">
+          <button type="button" class="vertical-tab active" role="tab" aria-selected="true" data-vertical="saas">
+            <strong>SaaS &amp; AI Software</strong>
+            <span>Own category shortlists &amp; X-vs-Y buyers</span>
+          </button>
+          <button type="button" class="vertical-tab" role="tab" aria-selected="false" data-vertical="ecommerce">
+            <strong>E-Commerce &amp; DTC Brands</strong>
+            <span>Shopify/WooCommerce + 0%-fee UGC creators</span>
+          </button>
+          <button type="button" class="vertical-tab" role="tab" aria-selected="false" data-vertical="local">
+            <strong>Local &amp; Multi-Location</strong>
+            <span>Clinics, law, hospitality &amp; service bookings</span>
+          </button>
+          <button type="button" class="vertical-tab" role="tab" aria-selected="false" data-vertical="agency">
+            <strong>Agencies &amp; B2B Services</strong>
+            <span>Zero-login client portals &amp; white-label PDFs</span>
+          </button>
+        </div>
+
+        <div id="vertical-stage" class="vertical-stage" role="tabpanel">
+          <div>
+            <div class="cell-kicker"><span id="vert-kicker">SAAS &amp; AI SOFTWARE PLAYBOOK</span><span id="vert-schema-badge" class="badge badge-ship">SoftwareApplication + FAQPage</span></div>
+            <h3 id="vert-title" style="font-size:22px;margin-bottom:8px;">Turn ChatGPT, Perplexity &amp; Claude into your #1 inbound sales rep.</h3>
+            <p id="vert-desc" style="font-size:14px;color:var(--ink-secondary);margin:0 0 14px;">
+              B2B buyers now ask AI to build their 3-vendor shortlist before ever visiting Google. Marqit unblocks search bots, publishes your factual <code>/llms-full.txt</code>, builds grounded competitor comparison pages, and guards every PR with a GitHub CI gate.
+            </p>
+            <div style="padding:12px 14px;border-radius:12px;background:var(--bg-canvas);border:1px solid var(--line);margin-bottom:14px;">
+              <div class="mono" style="font-size:10.5px;color:var(--ink-muted);text-transform:uppercase;margin-bottom:4px;">Real Buyer Prompt in AI Search</div>
+              <strong id="vert-prompt" style="font-size:13.5px;">&ldquo;Compare the top 3 developer email APIs for deliverability, transparent pricing, and 5-minute setup.&rdquo;</strong>
+            </div>
+            <ul id="vert-bullets" class="pillar-bullets" style="margin:0;">
+              <li>Auto-generates 6-file Agentic Kit: <code>robots.txt</code>, <code>/llms.txt</code>, <code>/llms-full.txt</code>, <code>ai-business.json</code>, JSON-LD &amp; GitHub CI Gate.</li>
+              <li>Live-crawls real competitors to build non-thin X-vs-Y pages and verified feature matrices.</li>
+              <li>Connects directly to Claude Code, Cursor &amp; Codex via native <code>POST /mcp</code>.</li>
+            </ul>
+          </div>
+          <div class="card-box card-box-dark" style="display:flex;flex-direction:column;justify-content:space-between;">
+            <div>
+              <div class="cell-kicker" style="color:var(--ink-inverse-muted);"><span id="vert-code-label">GENERATED AGENTIC OUTPUT</span><span class="badge" style="background:rgba(125,255,168,0.14);color:#7DFFA8;">READY TO SHIP</span></div>
+              <pre id="vert-code" class="code-diff" style="margin:0;background:transparent;padding:4px 0;font-size:12px;">{
+  "@type": "SoftwareApplication",
+  "applicationCategory": "BusinessApplication",
+  "agent_discovery": {
+    "llms_full_txt": "/llms-full.txt",
+    "ai_business": "/.well-known/ai-business.json"
+  }
+}</pre>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:16px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.12);">
+              <span id="vert-cms-note" class="mono" style="font-size:11px;color:var(--ink-inverse-muted);">Works with Next.js, Vercel, Cloudflare &amp; custom apps</span>
+              <a href="#hero-url" class="btn btn-light btn-xs" data-focus-hero="true">X-Ray Your Site &uarr;</a>
+            </div>
           </div>
         </div>
       </div>
@@ -546,21 +708,59 @@
         <div class="receipt-bento">
           <div class="seat-killer-card">
             <div>
-              <div class="cell-kicker"><span>Typical Fragmented Growth Stack</span><span class="badge badge-neutral">Per-Seat &amp; Agency Tax</span></div>
-              <div class="struck-row"><span>Full-time Growth / GTM Engineer (US median loaded)</span><span class="struck-price">$12,500/mo</span></div>
-              <div class="struck-row"><span>SEO + AI Visibility Subscriptions</span><span class="struck-price">$440/mo</span></div>
-              <div class="struck-row"><span>Enrichment, Scraping &amp; Outbound Glue</span><span class="struck-price">$250/mo</span></div>
-              <div class="struck-row"><span>Creator Marketplace Take-Rate (15% on $10k spend)</span><span class="struck-price">$1,500/mo</span></div>
-              <div class="struck-row" style="border-bottom:none;"><span>UGC Production &amp; Copy Retainer</span><span class="struck-price">$2,500/mo</span></div>
-              <div class="struck-total"><span>Total Legacy Stack</span><span class="struck-price">$17,190/mo</span></div>
+              <div class="cell-kicker">
+                <span>Interactive AI-Era ROI &amp; Stack Savings</span>
+                <div style="display:flex;gap:6px;">
+                  <button type="button" class="chip active" data-econ-view="calc" style="font-size:11px;padding:3px 9px;">ROI Calculator</button>
+                  <button type="button" class="chip" data-econ-view="stack" style="font-size:11px;padding:3px 9px;">Legacy Stack</button>
+                </div>
+              </div>
+
+              <div id="econ-calc-pane">
+                <div class="roi-slider-group">
+                  <div class="roi-slider-head"><span>Monthly Website Visitors</span><strong id="roi-val-visitors" class="mono">25,000</strong></div>
+                  <input id="roi-visitors" type="range" min="2000" max="250000" step="1000" value="25000" aria-label="Monthly website visitors" />
+                </div>
+                <div class="roi-slider-group">
+                  <div class="roi-slider-head"><span>Average Customer / Order Value</span><strong id="roi-val-acv" class="mono">$250</strong></div>
+                  <input id="roi-acv" type="range" min="30" max="5000" step="10" value="250" aria-label="Average customer value" />
+                </div>
+                <div class="roi-slider-group" style="margin-bottom:8px;">
+                  <div class="roi-slider-head"><span>Current Monthly SEO + Creator + Agency Spend</span><strong id="roi-val-spend" class="mono">$4,500/mo</strong></div>
+                  <input id="roi-spend" type="range" min="300" max="25000" step="100" value="4500" aria-label="Current monthly marketing spend" />
+                </div>
+                <div class="roi-summary-grid">
+                  <div class="roi-metric">
+                    <span class="mono" style="font-size:10px;color:var(--ink-muted);">EST. AI DEMAND LIFT</span>
+                    <strong id="roi-out-rev" style="color:var(--status-ok);">+$5,625/mo</strong>
+                  </div>
+                  <div class="roi-metric">
+                    <span class="mono" style="font-size:10px;color:var(--ink-muted);">TOOL/FEE SAVINGS</span>
+                    <strong id="roi-out-save">$4,301/mo</strong>
+                  </div>
+                  <div class="roi-metric">
+                    <span class="mono" style="font-size:10px;color:var(--ink-muted);">PAYBACK ($199 TIER)</span>
+                    <strong id="roi-out-payback">&lt; 1 day</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div id="econ-stack-pane" class="hidden">
+                <div class="struck-row"><span>Full-time Growth / GTM Engineer (US median loaded)</span><span class="struck-price">$12,500/mo</span></div>
+                <div class="struck-row"><span>SEO + AI Visibility Subscriptions</span><span class="struck-price">$440/mo</span></div>
+                <div class="struck-row"><span>Enrichment, Scraping &amp; Outbound Glue</span><span class="struck-price">$250/mo</span></div>
+                <div class="struck-row"><span>Creator Marketplace Take-Rate (15% on $10k spend)</span><span class="struck-price">$1,500/mo</span></div>
+                <div class="struck-row" style="border-bottom:none;"><span>UGC Production &amp; Copy Retainer</span><span class="struck-price">$2,500/mo</span></div>
+                <div class="struck-total"><span>Total Legacy Stack</span><span class="struck-price">$17,190/mo</span></div>
+              </div>
             </div>
 
             <div>
-              <div style="margin-top:18px;padding:14px 16px;border-radius:14px;background:var(--bg-canvas);border:1px solid var(--line);color:var(--ink-primary);font-size:13.5px;">
-                <strong>Marqit Growth Autopilot:</strong> $199/mo flat + $0 BYOK + 0% creator escrow fee.
+              <div style="margin-top:16px;padding:13px 15px;border-radius:14px;background:var(--bg-canvas);border:1px solid var(--line);color:var(--ink-primary);font-size:13px;">
+                <strong>Marqit Growth Autopilot:</strong> $199/mo flat + $0 BYOK + 0% Marqit creator fee.
               </div>
-              <div class="mono" style="font-size:11px;color:var(--ink-muted);margin-top:9px;">
-                Illustrative US B2B SaaS cost comparison (2026 published ranges); actual spend depends on team size and creator volume.
+              <div class="mono" style="font-size:10.5px;color:var(--ink-muted);margin-top:8px;">
+                Transparent illustrative formula: assumes 15% AI-assisted discovery share &times; 0.6% incremental conversion lift &times; your ACV. Actual results vary by vertical.
               </div>
             </div>
           </div>
@@ -844,7 +1044,8 @@
               <button type="button" class="mcp-tab active" data-mcp-client="claude_code">Claude Code</button>
               <button type="button" class="mcp-tab" data-mcp-client="cursor">Cursor</button>
               <button type="button" class="mcp-tab" data-mcp-client="github_ci">GitHub CI Gate</button>
-              <button type="button" class="mcp-tab" data-mcp-client="llms">llms.txt</button>
+              <button type="button" class="mcp-tab" data-mcp-client="ai_business">ai-business.json</button>
+              <button type="button" class="mcp-tab" data-mcp-client="llms">llms-full.txt</button>
             </div>
             <pre id="mcp-preview-box" class="code-diff" style="margin:0;background:transparent;padding:4px 0;">claude mcp add --transport http marqit https://marqit.si/mcp</pre>
           </div>
@@ -963,6 +1164,10 @@
             <summary>Can I self-host Marqit or run it on Cloud?</summary>
             <p>Both. Marqit Cloud runs globally on Cloudflare Edge with per-session workspace isolation, live multi-page audits, shareable report permalinks, and instant setup. Teams that want local SQLite storage and zero external data sharing can compile and self-host the open-core Rust binary.</p>
           </details>
+          <details class="faq-item">
+            <summary>Does Marqit work for e-commerce, local businesses, agencies, and non-technical teams?</summary>
+            <p>Yes. Marqit automatically classifies your business vertical and CMS on URL drop—generating OnlineStore, LocalBusiness, ProfessionalService, or SoftwareApplication JSON-LD, a 6-file Agentic Web Kit (/llms-full.txt and /.well-known/ai-business.json), copy-paste Shopify, Webflow, and WordPress install guides, and zero-login Client Review Portals.</p>
+          </details>
         </div>
       </div>
     </section>
@@ -1033,10 +1238,11 @@
             <h4>For Agents &amp; Devs</h4>
             <ul class="mono" style="font-size:12.5px;">
               <li><a href="/llms.txt">/llms.txt</a></li>
+              <li><a href="/llms-full.txt">/llms-full.txt</a></li>
+              <li><a href="/.well-known/ai-business.json">/.well-known/ai-business.json</a></li>
               <li><a href="/robots.txt">/robots.txt</a></li>
               <li><a href="/sitemap.xml">/sitemap.xml</a></li>
               <li><a href="/health">/health</a></li>
-              <li><a href="#faq">FAQ &amp; JSON-LD</a></li>
             </ul>
           </div>
         </div>

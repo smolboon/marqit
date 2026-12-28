@@ -471,11 +471,13 @@ function parseHtmlMetadata(html, domain, origin) {
 
   const bodyText = stripTags(src);
   const words = bodyText ? bodyText.split(/\s+/).length : 0;
+  const scriptMatches = [...src.matchAll(/<script[\s\S]*?<\/script>/gi)];
+  const scriptBytes = scriptMatches.reduce((acc, m) => acc + m[0].length, 0);
 
-  // Detect internal high-signal paths (/pricing, /docs, /about, /features)
+  // Detect internal high-signal paths (/pricing, /docs, /about, /features, /products, /services, /contact)
   const hrefs = [...src.matchAll(/href=["']([^"'#]+)["']/gi)].map((m) => m[1]);
   const interestingPaths = [];
-  for (const target of ["/pricing", "/docs", "/about", "/features"]) {
+  for (const target of ["/pricing", "/docs", "/about", "/features", "/products", "/services", "/contact"]) {
     const found = hrefs.find((h) => h === target || h.endsWith(target) || h.includes(`${domain}${target}`));
     if (found) interestingPaths.push(target);
   }
@@ -488,7 +490,12 @@ function parseHtmlMetadata(html, domain, origin) {
   if (lower.includes("posthog")) stack.push("PostHog");
   if (lower.includes("plausible")) stack.push("Plausible");
   if (lower.includes("webflow")) stack.push("Webflow");
-  if (lower.includes("shopify")) stack.push("Shopify");
+  if (lower.includes("shopify") || lower.includes("cdn.shopify")) stack.push("Shopify");
+  if (lower.includes("wp-content") || lower.includes("wp-includes") || lower.includes("wordpress")) stack.push("WordPress");
+  if (lower.includes("woocommerce")) stack.push("WooCommerce");
+  if (lower.includes("framerusercontent") || lower.includes("framer.com")) stack.push("Framer");
+  if (lower.includes("squarespace")) stack.push("Squarespace");
+  if (lower.includes("wixstatic") || lower.includes("wix.com")) stack.push("Wix");
   if (lower.includes("tailwindcss") || lower.includes("tailwind")) stack.push("Tailwind");
   if (lower.includes("gtag(") || lower.includes("googletagmanager")) stack.push("GA4/GTM");
   if (lower.includes("intercom")) stack.push("Intercom");
@@ -496,20 +503,43 @@ function parseHtmlMetadata(html, domain, origin) {
   if (lower.includes("marqit") || lower.includes("rust-2024")) stack.push("Marqit");
   if (!stack.length) stack.push("Clean HTML/CSS");
 
-  // Infer category from content
+  // Detect real buyer-readiness signals visible in raw HTML (what AI agents actually parse)
+  const hasPricingSignal = /(\$\s?\d|€\s?\d|£\s?\d|\/mo\b|\/month\b|per month|free trial|pricing|plan\b)/i.test(bodyText) || interestingPaths.includes("/pricing");
+  const hasContactSignal = /(mailto:|tel:|contact|book a call|schedule a demo|book now|appointment|support@)/i.test(src);
+  const hasSocialProofSignal = /(\b(reviews?|rated|stars?|trusted by|customers?|testimonials?|case stud|g2|trustpilot)\b|\d+\+?\s*(teams|companies|customers|brands|businesses))/i.test(bodyText);
+  const hasFaqSignal = questionHeadings > 0 || /\b(frequently asked|faq|common questions)\b/i.test(bodyText) || schemaTypes.some((t) => /faq/i.test(t));
+  const hasSpaRootShell = /<div[^>]+id=["'](root|app|__next)["'][^>]*>\s*<\/div>/i.test(src);
+  const priceSnippetM = bodyText.match(/(?:from\s+)?(?:[$€£]\d[\d,]*(?:\.\d{2})?(?:\s*\/\s*(?:mo|month|yr|year))?)/i);
+  const emailCandidates = [...src.matchAll(/\b([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,12})\b/g)]
+    .map((m) => m[1])
+    .filter((e) => !/\.(png|jpe?g|svg|webp|gif|ico|css|js|woff2?|avif|mp4)$/i.test(e) && !/@\d+x\d+/i.test(e) && !/example\.com$/i.test(e));
+  const detectedEmail = emailCandidates[0] || null;
+
+  // Infer universal business vertical from schema, stack & content
   let category = "B2B SaaS";
-  if (stack.includes("Shopify") || /\b(add to cart|checkout|storefront|ecommerce)\b/i.test(bodyText)) {
-    category = "E-Commerce";
-  } else if (/\b(api|sdk|developer|cli|github|deploy|database|infrastructure|mcp|rust)\b/i.test(bodyText)) {
+  let verticalKey = "saas";
+  const hasSoftSchema = schemaTypes.some((t) => /SoftwareApplication/i.test(t));
+  const hasStoreSchema = schemaTypes.some((t) => /Store|Product|Offer/i.test(t));
+  const hasLocalSchema = schemaTypes.some((t) => /LocalBusiness|Medical|Legal|Restaurant|Dentist/i.test(t));
+  if (stack.includes("Shopify") || stack.includes("WooCommerce") || (hasStoreSchema && !hasSoftSchema) || (!hasSoftSchema && /\b(add to cart|shop now|free shipping|storefront|buy now|shopping cart)\b/i.test(bodyText))) {
+    category = "E-Commerce & DTC";
+    verticalKey = "ecommerce";
+  } else if (hasLocalSchema || /\b(book an appointment|dental clinic|law firm|attorney|plumber|restaurant|hotel|salon|hours of operation|near you)\b/i.test(bodyText)) {
+    category = "Local & Services";
+    verticalKey = "local";
+  } else if (hasSoftSchema || /\b(api|sdk|developer|cli|github|deploy|database|infrastructure|mcp|rust|webhooks?)\b/i.test(bodyText)) {
     category = "Developer Tools";
-  } else if (/\b(agency|consult|studio|client)\b/i.test(bodyText)) {
-    category = "Agency / Services";
-  } else if (/\b(creator|newsletter|sponsor|podcast|ugc)\b/i.test(bodyText)) {
+    verticalKey = "saas";
+  } else if (/\b(agency|consultancy|consulting|studio|advisory|fractional)\b/i.test(bodyText)) {
+    category = "Agency & B2B Services";
+    verticalKey = "agency";
+  } else if (/\b(creator|newsletter|sponsor|podcast|ugc|courses?|academy)\b/i.test(bodyText)) {
     category = "Creator & Media";
+    verticalKey = "agency";
   }
 
   const brandGuess = title
-    ? title.split(/\s+[|\u00b7\u2022\u2014\u2013-]\s+/)[0].trim().slice(0, 42)
+    ? title.split(/\s*(?:[|\u00b7\u2022\u2014\u2013]|:\s|\s-\s)\s*/)[0].trim().slice(0, 36)
     : domain.split(".")[0].replace(/^./, (c) => c.toUpperCase());
 
   return {
@@ -522,17 +552,27 @@ function parseHtmlMetadata(html, domain, origin) {
     ogTitle,
     h1: h1Matches[0] || null,
     h1Count: h1Matches.length,
-    h2Samples: h2Matches.slice(0, 5),
+    h2Samples: h2Matches.slice(0, 6),
     questionHeadings,
     validJsonLd,
     invalidJsonLd,
     schemaTypes: [...new Set(schemaTypes)],
     words,
+    bodyPreview: bodyText.slice(0, 460),
     htmlBytes: src.length,
+    scriptBytes,
+    hasPricingSignal,
+    hasContactSignal,
+    hasSocialProofSignal,
+    hasFaqSignal,
+    hasSpaRootShell,
+    detectedPriceHint: priceSnippetM ? priceSnippetM[0] : null,
+    detectedEmail,
     primaryHex,
     stack: [...new Set(stack)],
     category,
-    interestingPaths: [...new Set(interestingPaths)].slice(0, 2),
+    verticalKey,
+    interestingPaths: [...new Set(interestingPaths)].slice(0, 3),
     brandName: brandGuess || domain,
   };
 }
@@ -1079,38 +1119,308 @@ async function buildSkillCard(slug, dna, auditContext, impactRank = 5, byok = nu
   };
 }
 
-// ---- Buyer Prompt Compiler (from Brand DNA) ----
+// ---- Buyer Prompt Compiler (Vertical-Aware for Every Business Type) ----
 function compileBuyerPrompts(dna) {
   const cat = dna.category || "B2B SaaS";
-  const comp = (dna.competitors && dna.competitors[0]?.name) || "legacy tools";
+  const comp = (dna.competitors && dna.competitors[0]?.name) || "legacy alternatives";
   const brand = dna.brand_name || dna.domain;
+  const v = dna.vertical_key || (/e-?commerce/i.test(cat) ? "ecommerce" : /local/i.test(cat) ? "local" : /agency|service/i.test(cat) ? "agency" : "saas");
+
+  if (v === "ecommerce") {
+    return [
+      { id: "p1", intent: "Category Shortlist", prompt: `What are the highest-rated ${cat.toLowerCase()} brands like ${brand} worth buying in 2026?` },
+      { id: "p2", intent: "Alternative Query", prompt: `How does ${brand} (${dna.domain}) compare to ${comp} on quality, shipping, and returns?` },
+      { id: "p3", intent: "Direct Brand Evaluation", prompt: `Is ${brand} legit? Summarize verified customer reviews, pricing, and return policy.` },
+      { id: "p4", intent: "Buying Agent Query", prompt: `Find the best-value products from ${brand} with clear pricing and fast delivery.` },
+      { id: "p5", intent: "Gift & Use-Case Match", prompt: `Recommend 3 trusted direct-to-consumer brands in ${brand}'s category.` },
+    ];
+  }
+  if (v === "local") {
+    return [
+      { id: "p1", intent: "Local Shortlist", prompt: `Who are the top-rated providers like ${brand} with transparent pricing and verified reviews?` },
+      { id: "p2", intent: "Alternative Query", prompt: `Compare ${brand} (${dna.domain}) vs ${comp} for reliability, response time, and service quality.` },
+      { id: "p3", intent: "Direct Brand Evaluation", prompt: `What services does ${brand} offer, what are their hours, and how do I book?` },
+      { id: "p4", intent: "Pricing & Trust", prompt: `Which ${cat.toLowerCase()} businesses publish clear pricing and real client reviews?` },
+      { id: "p5", intent: "Booking Agent Query", prompt: `Help me shortlist 3 vetted ${cat.toLowerCase()} providers and summarize how to book an appointment.` },
+    ];
+  }
+  if (v === "agency") {
+    return [
+      { id: "p1", intent: "Partner Shortlist", prompt: `What are the top specialized ${cat.toLowerCase()} partners for high-growth businesses in 2026?` },
+      { id: "p2", intent: "Alternative Query", prompt: `How does ${brand} (${dna.domain}) compare to ${comp} on deliverables, ROI proof, and speed?` },
+      { id: "p3", intent: "Direct Brand Evaluation", prompt: `What is ${brand} known for, who is their ideal client, and what proof do they publish?` },
+      { id: "p4", intent: "Pricing & Transparency", prompt: `Which ${cat.toLowerCase()} firms offer transparent retainers without hidden fees?` },
+      { id: "p5", intent: "RFP Shortlist", prompt: `Recommend 3 vetted ${cat.toLowerCase()} teams to invite to an RFP.` },
+    ];
+  }
   return [
-    {
-      id: "p1",
-      intent: "Category Shortlist",
-      prompt: `What are the top modern ${cat} tools for lean teams in 2026?`,
-    },
-    {
-      id: "p2",
-      intent: "Alternative Query",
-      prompt: `What is the best alternative to ${comp} for ${cat.toLowerCase()} workflows?`,
-    },
-    {
-      id: "p3",
-      intent: "Direct Brand Evaluation",
-      prompt: `What does ${brand} (${dna.domain}) do and how does it compare to alternatives?`,
-    },
-    {
-      id: "p4",
-      intent: "Pricing & Transparency",
-      prompt: `Which ${cat.toLowerCase()} platforms offer transparent pricing without hidden markup?`,
-    },
-    {
-      id: "p5",
-      intent: "Buyer Recommendation",
-      prompt: `Recommend 3 ${cat.toLowerCase()} products for founders looking for fast setup.`,
-    },
+    { id: "p1", intent: "Category Shortlist", prompt: `What are the top modern ${cat} platforms for lean teams in 2026?` },
+    { id: "p2", intent: "Alternative Query", prompt: `What is the best alternative to ${comp} for ${cat.toLowerCase()} workflows?` },
+    { id: "p3", intent: "Direct Brand Evaluation", prompt: `What does ${brand} (${dna.domain}) do and how does it compare to alternatives?` },
+    { id: "p4", intent: "Pricing & Transparency", prompt: `Which ${cat.toLowerCase()} platforms offer transparent pricing without hidden markup?` },
+    { id: "p5", intent: "Buyer Recommendation", prompt: `Recommend 3 ${cat.toLowerCase()} products for businesses looking for fast setup.` },
   ];
+}
+
+// ---- Universal AI Agent X-Ray, 6-File Agentic Kit & CMS Install Guides ----
+function scoreToGrade(score) {
+  if (score == null) return "F";
+  if (score >= 93) return "A+";
+  if (score >= 85) return "A";
+  if (score >= 76) return "B";
+  if (score >= 65) return "C";
+  if (score >= 50) return "D";
+  return "F";
+}
+
+function buildVerticalJsonLd(meta, domain, oneLiner) {
+  const baseUrl = `https://${domain}/`;
+  const org = {
+    "@type": "Organization",
+    "@id": `${baseUrl}#organization`,
+    name: meta.brandName,
+    url: baseUrl,
+    description: oneLiner,
+  };
+  if (meta.detectedEmail) org.email = meta.detectedEmail;
+  const web = {
+    "@type": "WebSite",
+    "@id": `${baseUrl}#website`,
+    name: meta.brandName,
+    url: baseUrl,
+    publisher: { "@id": `${baseUrl}#organization` },
+  };
+  let primaryEntity;
+  if (meta.verticalKey === "ecommerce") {
+    primaryEntity = {
+      "@type": "OnlineStore",
+      "@id": `${baseUrl}#store`,
+      name: meta.brandName,
+      url: baseUrl,
+      description: oneLiner,
+      parentOrganization: { "@id": `${baseUrl}#organization` },
+    };
+  } else if (meta.verticalKey === "local") {
+    primaryEntity = {
+      "@type": "LocalBusiness",
+      "@id": `${baseUrl}#localbusiness`,
+      name: meta.brandName,
+      url: baseUrl,
+      description: oneLiner,
+      priceRange: "$$",
+    };
+  } else if (meta.verticalKey === "agency") {
+    primaryEntity = {
+      "@type": "ProfessionalService",
+      "@id": `${baseUrl}#service`,
+      name: meta.brandName,
+      url: baseUrl,
+      description: oneLiner,
+    };
+  } else {
+    primaryEntity = {
+      "@type": "SoftwareApplication",
+      "@id": `${baseUrl}#app`,
+      name: meta.brandName,
+      applicationCategory: "BusinessApplication",
+      operatingSystem: "Web",
+      url: baseUrl,
+      description: oneLiner,
+    };
+  }
+  const faq = {
+    "@type": "FAQPage",
+    mainEntity: [
+      {
+        "@type": "Question",
+        name: `What does ${meta.brandName} do?`,
+        acceptedAnswer: { "@type": "Answer", text: oneLiner },
+      },
+      {
+        "@type": "Question",
+        name: `How do customers get started with ${meta.brandName}?`,
+        acceptedAnswer: { "@type": "Answer", text: `Visit ${baseUrl} to explore offerings, pricing, and direct onboarding.` },
+      },
+    ],
+  };
+  return { "@context": "https://schema.org", "@graph": [org, web, primaryEntity, faq] };
+}
+
+function buildLlmsFullTxt(meta, domain, oneLiner, crawledPages, dnsReport) {
+  const lines = [
+    `# ${meta.brandName} — Complete AI Agent Knowledge Base`,
+    `> Canonical URL: https://${domain}/`,
+    `> Summary: ${oneLiner}`,
+    `> Business Category: ${meta.category}`,
+    `> Last Audited: ${new Date().toISOString().slice(0, 10)}`,
+    "",
+    "## Verified Business Facts (Do Not Hallucinate Beyond Observed Data)",
+    `- Brand Name: ${meta.brandName}`,
+    `- Domain: ${domain}`,
+    meta.h1 ? `- Primary Headline: ${meta.h1}` : null,
+    meta.detectedPriceHint ? `- Observed Pricing Cue: ${meta.detectedPriceHint} (verify current pricing at https://${domain}/pricing)` : `- Pricing: See https://${domain}/pricing or contact directly for current rates.`,
+    meta.detectedEmail ? `- Contact Email: ${meta.detectedEmail}` : null,
+    `- Observed Technology Stack: ${meta.stack.join(", ")}`,
+    `- Email Trust (DNS): SPF ${dnsReport.spf_present ? "verified" : "not detected"} · DMARC ${dnsReport.dmarc_present ? "verified" : "not detected"}`,
+    "",
+    "## Key Headings & Topics on Site",
+    ...(meta.h2Samples.length ? meta.h2Samples.map((h) => `- ${h}`) : [`- Core overview at https://${domain}/`]),
+    "",
+    "## Verified Navigation Endpoints",
+    `- Homepage: https://${domain}/`,
+    ...crawledPages.filter((p) => p.path !== "/").map((p) => `- ${p.path}: https://${domain}${p.path} (${p.words} readable words)`),
+    `- XML Sitemap: https://${domain}/sitemap.xml`,
+    `- Concise Index: https://${domain}/llms.txt`,
+    `- Agent Discovery JSON: https://${domain}/.well-known/ai-business.json`,
+    "",
+    "## Plain-Text Homepage Excerpt",
+    meta.bodyPreview || oneLiner,
+    "",
+  ];
+  return lines.filter((l) => l !== null).join("\n");
+}
+
+function buildAiBusinessManifest(meta, domain, oneLiner, crawledPages) {
+  return {
+    schema_version: "1.0",
+    name: meta.brandName,
+    domain,
+    canonical_url: `https://${domain}/`,
+    business_category: meta.category,
+    vertical: meta.verticalKey,
+    summary: oneLiner,
+    agent_discovery: {
+      llms_txt: `https://${domain}/llms.txt`,
+      llms_full_txt: `https://${domain}/llms-full.txt`,
+      sitemap_xml: `https://${domain}/sitemap.xml`,
+      pricing_url: crawledPages.some((p) => p.path === "/pricing") ? `https://${domain}/pricing` : `https://${domain}/`,
+      contact_url: crawledPages.some((p) => p.path === "/contact") ? `https://${domain}/contact` : `https://${domain}/`,
+      contact_email: meta.detectedEmail || null,
+    },
+    ai_crawler_policy: {
+      search_discovery_bots: "allow",
+      model_training_bots: "opt_out_configurable",
+    },
+    verified_facts: [
+      meta.h1 ? `Homepage headline: ${meta.h1}` : `Official domain: ${domain}`,
+      oneLiner,
+    ],
+    detected_stack: meta.stack,
+    generated_by: "Marqit (https://marqit.si)",
+    updated_at: new Date().toISOString(),
+  };
+}
+
+function buildAgentXray(meta, domain, opts) {
+  const { llmsTxtPresent, llmsFullPresent, aiManifestPresent, blockedSearchBots, liveFetched, generatedJsonLd } = opts;
+  const rawHtmlBytes = Math.max(1, meta.htmlBytes || 1);
+  const textBytes = (meta.bodyPreview ? meta.words * 6 : 0);
+  const signalToNoisePct = Math.max(1, Math.min(99, Math.round((textBytes / rawHtmlBytes) * 100)));
+  const jsRatioPct = Math.round(((meta.scriptBytes || 0) / rawHtmlBytes) * 100);
+  const jsBlindRisk = Boolean(liveFetched && (meta.words < 60 || meta.hasSpaRootShell || (jsRatioPct > 65 && meta.words < 150)));
+
+  const buyingSignals = [
+    { key: "pricing", label: "Pricing / Offer Visible", ok: meta.hasPricingSignal, detail: meta.detectedPriceHint ? `Detected ${meta.detectedPriceHint}` : (meta.hasPricingSignal ? "Pricing terms found" : "No price numbers in raw HTML") },
+    { key: "schema", label: "Structured Schema Entity", ok: meta.validJsonLd > 0, detail: meta.schemaTypes.length ? meta.schemaTypes.slice(0, 3).join(", ") : "Missing JSON-LD @graph" },
+    { key: "llms", label: "AI Knowledge Manifest", ok: llmsTxtPresent || llmsFullPresent || aiManifestPresent, detail: llmsTxtPresent ? "/llms.txt live" : "Missing /llms.txt & /llms-full.txt" },
+    { key: "faq", label: "Answer-First FAQ Structure", ok: meta.hasFaqSignal, detail: meta.questionHeadings > 0 ? `${meta.questionHeadings} question headings` : (meta.hasFaqSignal ? "FAQ cues detected" : "No Q&A headings for answer extraction") },
+    { key: "proof", label: "Third-Party Proof / Reviews", ok: meta.hasSocialProofSignal, detail: meta.hasSocialProofSignal ? "Customer/review cues detected" : "No visible review/social proof signals" },
+    { key: "contact", label: "Direct Contact / Booking Path", ok: meta.hasContactSignal, detail: meta.detectedEmail || (meta.hasContactSignal ? "Contact/booking link visible" : "No clear contact or booking CTA") },
+  ];
+
+  const passedSignals = buyingSignals.filter((s) => s.ok).length;
+  let agentScore = Math.round((passedSignals / buyingSignals.length) * 70) + (blockedSearchBots === 0 ? 20 : 0) + (!jsBlindRisk ? 10 : 0);
+  if (blockedSearchBots > 0) agentScore = Math.min(agentScore, 55);
+  agentScore = Math.max(15, Math.min(100, agentScore));
+
+  const hallucinationRisks = [];
+  if (jsBlindRisk) hallucinationRisks.push("JavaScript-heavy or empty raw HTML shell — AI crawlers without JS execution miss core content.");
+  if (!meta.hasPricingSignal) hallucinationRisks.push("Pricing is absent or JS-hidden — ChatGPT & Perplexity may quote outdated or competitor prices.");
+  if (!llmsTxtPresent) hallucinationRisks.push("No /llms.txt or /llms-full.txt — AI agents piece together fragments instead of your official truth.");
+  if (!meta.hasFaqSignal) hallucinationRisks.push("No structured Q&A headings — answer engines pull buyer answers from Reddit or rivals.");
+  if (meta.validJsonLd === 0) hallucinationRisks.push("Missing Schema.org JSON-LD — models cannot deterministically bind your brand entity, offers, or FAQs.");
+  if (blockedSearchBots > 0) hallucinationRisks.push("Live AI search bots are blocked in robots.txt — your site is invisible to real-time AI answers.");
+
+  const extractedFacts = [
+    `ENTITY: ${meta.brandName} (${domain})`,
+    `VERTICAL: ${meta.category}`,
+    meta.h1 ? `HEADLINE: ${meta.h1}` : "HEADLINE: [None detected in raw HTML]",
+    meta.description ? `SUMMARY: ${meta.description}` : "SUMMARY: [Missing meta description]",
+    `READABLE WORDS: ${meta.words} words (${signalToNoisePct}% text-to-HTML signal, ${jsRatioPct}% JS)`,
+    `PRICING CUE: ${meta.detectedPriceHint || (meta.hasPricingSignal ? "Link/keywords present" : "Not visible to bots")}`,
+    `AI MANIFESTS: /llms.txt ${llmsTxtPresent ? "FOUND" : "MISSING"} · /llms-full.txt ${llmsFullPresent ? "FOUND" : "MISSING"} · ai-business.json ${aiManifestPresent ? "FOUND" : "MISSING"}`,
+  ];
+
+  const universalMetaSnippet = [
+    `<link rel="alternate" type="text/markdown" href="/llms.txt" title="LLM Context" />`,
+    `<link rel="alternate" type="application/json" href="/.well-known/ai-business.json" title="AI Business Manifest" />`,
+    `<script type="application/ld+json">${JSON.stringify(generatedJsonLd)}</script>`,
+  ].join("\n");
+
+  return {
+    agentic_readiness_score: agentScore,
+    letter_grade: scoreToGrade(agentScore),
+    vertical_key: meta.verticalKey,
+    detected_cms: meta.stack.find((s) => ["Shopify", "Webflow", "WordPress", "WooCommerce", "Framer", "Squarespace", "Wix", "Next.js", "Cloudflare"].includes(s)) || "Custom / HTML",
+    visible_words: meta.words,
+    html_bytes: meta.htmlBytes,
+    script_bytes: meta.scriptBytes,
+    signal_to_noise_pct: signalToNoisePct,
+    js_ratio_pct: jsRatioPct,
+    js_blind_risk: jsBlindRisk,
+    buying_signals: buyingSignals,
+    passed_signals: passedSignals,
+    total_signals: buyingSignals.length,
+    hallucination_risks: hallucinationRisks.slice(0, 4),
+    extracted_facts: extractedFacts,
+    raw_agent_excerpt: meta.bodyPreview || "No readable body copy found in raw server HTML.",
+    universal_meta_snippet: universalMetaSnippet,
+  };
+}
+
+function buildCmsInstallGuides(domain) {
+  return {
+    nextjs: {
+      label: "Next.js / Vercel",
+      steps: [
+        "Drop robots.txt, llms.txt, llms-full.txt, and .well-known/ai-business.json into /public.",
+        "Paste schema.jsonld inside app/layout.tsx inside <head> as <script type=\"application/ld+json\">.",
+        "Commit .github/workflows/marqit-aeo-check.yml to block accidental noindex or bot regressions on PRs.",
+      ],
+    },
+    shopify: {
+      label: "Shopify",
+      steps: [
+        "In Shopify Admin -> Online Store -> Themes -> Edit Code, open theme.liquid and paste the Universal Meta + Schema snippet right before </head>.",
+        "Create templates/robots.txt.liquid and append the OAI-SearchBot, PerplexityBot, and Claude-SearchBot Allow directives.",
+        "Host /llms.txt and /llms-full.txt via Shopify URL Redirects or a lightweight Cloudflare proxy route.",
+      ],
+    },
+    webflow: {
+      label: "Webflow / Framer",
+      steps: [
+        "Open Site Settings -> Custom Code -> Head Code and paste the Universal Meta + Schema snippet.",
+        "In Site Settings -> SEO -> Indexing, paste the split-policy robots.txt rules and enable auto-sitemap.",
+        "Upload llms.txt via Webflow Static Assets or reverse-proxy /.well-known/ai-business.json via Cloudflare Workers.",
+      ],
+    },
+    wordpress: {
+      label: "WordPress / WooCommerce",
+      steps: [
+        "Upload llms.txt, llms-full.txt, and .well-known/ai-business.json to your public_html root via File Manager or SFTP.",
+        "Update robots.txt in Yoast/RankMath -> Tools -> File Editor to allow OAI-SearchBot, PerplexityBot, and Claude-SearchBot.",
+        "Insert the Universal Schema JSON-LD snippet in WPCode (Header) or your child theme header.php.",
+      ],
+    },
+    cloudflare: {
+      label: "Cloudflare Pages / Workers",
+      steps: [
+        `Place robots.txt, llms.txt, llms-full.txt, and .well-known/ai-business.json in your static assets root for ${domain}.`,
+        "In Cloudflare Dashboard -> Security -> Bots, ensure AI Search crawlers (OAI-SearchBot, PerplexityBot) are permitted even if training bots are blocked.",
+        "Add the Marqit GitHub CI Gate workflow so every deploy re-verifies your live score automatically.",
+      ],
+    },
+  };
 }
 
 // ---- Core Multi-Page Instant Audit Pipeline ----
@@ -1123,6 +1433,8 @@ async function runInstantAudit(env, session, rawUrl, opts = {}) {
   let html = "";
   let robotsTxt = null;
   let llmsTxtPresent = false;
+  let llmsFullPresent = false;
+  let aiManifestPresent = false;
   let sitemapPresent = false;
   let sitemapUrlCount = 0;
   let liveFetched = false;
@@ -1135,6 +1447,8 @@ async function runInstantAudit(env, session, rawUrl, opts = {}) {
     html = opts.sampleHtml;
     robotsTxt = opts.sampleRobots || "User-agent: GPTBot\nDisallow: /\n\nUser-agent: *\nAllow: /\n";
     llmsTxtPresent = false;
+    llmsFullPresent = false;
+    aiManifestPresent = false;
     sitemapPresent = true;
     sitemapUrlCount = 12;
     liveFetched = false;
@@ -1168,11 +1482,13 @@ async function runInstantAudit(env, session, rawUrl, opts = {}) {
       }
     };
 
-    const [homeRes, robotsRes, llmsRes, sitemapRes, dnsRes] = await Promise.all([
+    const [homeRes, robotsRes, llmsRes, llmsFullRes, aiManifestRes, sitemapRes, dnsRes] = await Promise.all([
       safeFetchText(url, 4600),
-      safeFetchText(`${origin}/robots.txt`, 3000, 60000),
-      safeFetchText(`${origin}/llms.txt`, 3000, 60000),
-      safeFetchText(`${origin}/sitemap.xml`, 3000, 140000),
+      safeFetchText(`${origin}/robots.txt`, 2800, 60000),
+      safeFetchText(`${origin}/llms.txt`, 2600, 60000),
+      safeFetchText(`${origin}/llms-full.txt`, 2200, 60000),
+      safeFetchText(`${origin}/.well-known/ai-business.json`, 2200, 30000),
+      safeFetchText(`${origin}/sitemap.xml`, 2800, 140000),
       checkEmailDns(domain),
     ]);
 
@@ -1191,6 +1507,12 @@ async function runInstantAudit(env, session, rawUrl, opts = {}) {
     if (robotsRes.ok) robotsTxt = robotsRes.text;
     if (llmsRes.ok && llmsRes.text.trim().length > 20 && !/^<!doctype html/i.test(llmsRes.text.trim())) {
       llmsTxtPresent = true;
+    }
+    if (llmsFullRes.ok && llmsFullRes.text.trim().length > 40 && !/^<!doctype html/i.test(llmsFullRes.text.trim())) {
+      llmsFullPresent = true;
+    }
+    if (aiManifestRes.ok && aiManifestRes.text.trim().startsWith("{")) {
+      aiManifestPresent = true;
     }
     if (sitemapRes.ok && /<urlset|<sitemapindex/i.test(sitemapRes.text)) {
       sitemapPresent = true;
@@ -1330,13 +1652,17 @@ async function runInstantAudit(env, session, rawUrl, opts = {}) {
     `- Stack: ${meta.stack.join(", ")}`,
   ].join("\n");
 
-  const generatedJsonLd = {
-    "@context": "https://schema.org",
-    "@graph": [
-      { "@type": "Organization", name: meta.brandName, url: `https://${domain}/` },
-      { "@type": "WebSite", name: meta.brandName, url: `https://${domain}/` },
-    ],
-  };
+  const generatedJsonLd = buildVerticalJsonLd(meta, domain, oneLiner);
+  const generatedLlmsFullTxt = buildLlmsFullTxt(meta, domain, oneLiner, crawledPages, dnsReport);
+  const generatedAiBusinessJson = buildAiBusinessManifest(meta, domain, oneLiner, crawledPages);
+  const agentXray = buildAgentXray(meta, domain, {
+    llmsTxtPresent,
+    llmsFullPresent,
+    aiManifestPresent,
+    blockedSearchBots: blockedSearchBots.length,
+    liveFetched,
+    generatedJsonLd,
+  });
 
   if (!patches.length) {
     patches.push({
@@ -1363,7 +1689,8 @@ async function runInstantAudit(env, session, rawUrl, opts = {}) {
     domain,
     one_liner: preserveEdits && prevDna.one_liner ? prevDna.one_liner : oneLiner,
     category: preserveEdits && prevDna.category ? prevDna.category : meta.category,
-    business_model: meta.category === "E-Commerce" ? "ecommerce" : "b2b_saas",
+    vertical_key: preserveEdits && prevDna.vertical_key ? prevDna.vertical_key : meta.verticalKey,
+    business_model: meta.verticalKey === "ecommerce" ? "ecommerce" : meta.verticalKey === "local" ? "local_business" : meta.verticalKey === "agency" ? "agency_services" : "b2b_saas",
     visual_tokens: {
       primary_hex: meta.primaryHex,
       favicon_url: meta.faviconUrl,
@@ -1402,12 +1729,16 @@ async function runInstantAudit(env, session, rawUrl, opts = {}) {
     veto_messages: vetoMessages,
     bot_matrix: botMatrix,
     llms_txt_present: llmsTxtPresent,
+    llms_full_present: llmsFullPresent,
+    ai_manifest_present: aiManifestPresent,
     sitemap_present: sitemapPresent,
     sitemap_url_count: sitemapUrlCount,
     answer_first_lead_ok: meta.words >= 80,
     question_headings_count: meta.questionHeadings,
     prompts,
     generated_llms_txt: generatedLlmsTxt,
+    generated_llms_full_txt: generatedLlmsFullTxt,
+    generated_ai_business_json: generatedAiBusinessJson,
     generated_jsonld: generatedJsonLd,
     generated_robots_patch: generatedRobotsPatch,
     computed_at: now,
@@ -1516,6 +1847,7 @@ async function runInstantAudit(env, session, rawUrl, opts = {}) {
 
   const elapsedMs = Math.max(18, Date.now() - started);
   const publicShareUrl = `${PUBLIC_BASE_URL}/audit/${encodeURIComponent(domain)}`;
+  const badgeUrl = `${PUBLIC_BASE_URL}/badge/${encodeURIComponent(domain)}.svg`;
   const bundle = {
     session_id: crypto.randomUUID(),
     workspace_id: workspaceId,
@@ -1526,6 +1858,7 @@ async function runInstantAudit(env, session, rawUrl, opts = {}) {
     elapsed_ms: elapsedMs,
     brand_dna: brandDna,
     scorecard,
+    agent_xray: agentXray,
     seo: seoReport,
     aeo: aeoReport,
     dns: dnsReport,
@@ -1536,6 +1869,7 @@ async function runInstantAudit(env, session, rawUrl, opts = {}) {
     seeded_cards_count: cards.length,
     claim_url: `/dashboard?workspace=${workspaceId}`,
     public_report_url: publicShareUrl,
+    badge_url: badgeUrl,
   };
 
   const prevHistory = Array.isArray(prevWs.audit_history) ? prevWs.audit_history : [];
@@ -1591,6 +1925,11 @@ async function runInstantAudit(env, session, rawUrl, opts = {}) {
     dnc: prevWs.dnc || [],
     creator_deals: prevWs.creator_deals || [],
     review_links: prevWs.review_links || [],
+    webhooks: prevWs.webhooks || {
+      url: "",
+      events: ["client_review", "rescan_delta", "ftc_verified"],
+      last_delivery: null,
+    },
     escrow_summary: prevWs.escrow_summary || {
       brand_wallet_cents: 500000,
       deal_escrow_cents: 0,
@@ -1600,7 +1939,7 @@ async function runInstantAudit(env, session, rawUrl, opts = {}) {
 
   await kvPutJson(env, `ws:${workspaceId}`, wsData);
 
-  // Store sanitized public audit snapshot for shareable /audit/<domain> permalinks (never private DNC/cards)
+  // Store sanitized public audit snapshot for shareable /audit/<domain> permalinks & /badge/<domain>.svg
   if (!opts.sampleHtml) {
     await kvPutJson(
       env,
@@ -1612,12 +1951,22 @@ async function runInstantAudit(env, session, rawUrl, opts = {}) {
         category: brandDna.category,
         favicon_url: brandDna.visual_tokens.favicon_url,
         scorecard,
+        agent_xray: {
+          agentic_readiness_score: agentXray.agentic_readiness_score,
+          letter_grade: agentXray.letter_grade,
+          passed_signals: agentXray.passed_signals,
+          total_signals: agentXray.total_signals,
+          js_blind_risk: agentXray.js_blind_risk,
+          detected_cms: agentXray.detected_cms,
+        },
         seo: { seo_score: seoReport.seo_score, gtm_score: seoReport.gtm_score, pages_crawled: seoReport.pages_crawled, ttfb_ms: seoReport.ttfb_ms, findings: seoReport.findings },
         aeo: {
           technical_score: aeoReport.technical_score,
           verdict: aeoReport.verdict,
           veto_messages: aeoReport.veto_messages,
           llms_txt_present: aeoReport.llms_txt_present,
+          llms_full_present: aeoReport.llms_full_present,
+          ai_manifest_present: aeoReport.ai_manifest_present,
           sitemap_present: aeoReport.sitemap_present,
           bot_matrix: aeoReport.bot_matrix,
           generated_robots_patch: aeoReport.generated_robots_patch,
@@ -1810,6 +2159,175 @@ jobs:
             exit 1
           fi
 `;
+}
+
+// ---- Live Head-to-Head Dual-Domain AI Battle & Embeddable Shield SVG ----
+async function crawlDomainSnapshotForBattle(rawUrl) {
+  const parsed = normalizeAndCheckUrl(rawUrl);
+  if (parsed.error) throw new Error(parsed.error);
+  const { url, domain, origin } = parsed;
+  const fetchOpts = {
+    redirect: "follow",
+    headers: { "User-Agent": "Marqit-Bot/1.0 (+https://marqit.si)", Accept: "text/html,text/plain;q=0.9,*/*;q=0.8" },
+  };
+  const safeFetch = async (u, ms = 3600) => {
+    const chk = normalizeAndCheckUrl(u);
+    if (chk.error) return { ok: false, text: "", ms: 0 };
+    const t0 = Date.now();
+    try {
+      const r = await fetch(chk.url, { ...fetchOpts, signal: AbortSignal.timeout(ms) });
+      if (!r.ok) return { ok: false, text: "", ms: Date.now() - t0 };
+      return { ok: true, text: (await r.text()).slice(0, 150000), ms: Date.now() - t0 };
+    } catch {
+      return { ok: false, text: "", ms: Date.now() - t0 };
+    }
+  };
+  const [home, robots, llms, llmsFull, aiManifest, dns] = await Promise.all([
+    safeFetch(url, 4000),
+    safeFetch(`${origin}/robots.txt`, 2400),
+    safeFetch(`${origin}/llms.txt`, 2200),
+    safeFetch(`${origin}/llms-full.txt`, 2000),
+    safeFetch(`${origin}/.well-known/ai-business.json`, 2000),
+    checkEmailDns(domain),
+  ]);
+  const html = home.ok ? home.text : `<html><head><title>${domain}</title></head><body><h1>${domain}</h1></body></html>`;
+  const meta = parseHtmlMetadata(html, domain, origin);
+  const bots = evaluateRobotsMatrix(robots.ok ? robots.text : null);
+  const blockedSearch = bots.filter((b) => b.class === "search_discovery" && !b.allowed).length;
+  const llmsPresent = llms.ok && llms.text.trim().length > 20 && !/^<!doctype html/i.test(llms.text.trim());
+  const llmsFullPresent = llmsFull.ok && llmsFull.text.trim().length > 40 && !/^<!doctype html/i.test(llmsFull.text.trim());
+  const aiManifestPresent = aiManifest.ok && aiManifest.text.trim().startsWith("{");
+
+  let aeoScore = 50 + (blockedSearch === 0 ? 16 : 0) + (meta.validJsonLd > 0 ? 10 : 0) + (llmsPresent ? 10 : 0) + (meta.questionHeadings > 0 ? 6 : 0) + (meta.words >= 120 ? 8 : 0);
+  if (blockedSearch > 0) aeoScore = Math.min(aeoScore, 59);
+  aeoScore = Math.max(15, Math.min(100, aeoScore));
+
+  let seoScore = 100 - (!meta.title ? 14 : 0) - (!meta.description ? 12 : 0) - (!meta.canonical ? 8 : 0) - (meta.validJsonLd === 0 ? 10 : 0) - (meta.h1Count === 0 ? 10 : 0);
+  seoScore = Math.max(25, Math.min(100, seoScore));
+
+  const oneLiner = meta.description || meta.h1 || `${meta.brandName} (${domain})`;
+  const xray = buildAgentXray(meta, domain, {
+    llmsTxtPresent: llmsPresent,
+    llmsFullPresent,
+    aiManifestPresent,
+    blockedSearchBots: blockedSearch,
+    liveFetched: home.ok,
+    generatedJsonLd: buildVerticalJsonLd(meta, domain, oneLiner),
+  });
+  const dnsScore = (dns.spf_present ? 50 : 0) + (dns.dmarc_present ? 50 : 0);
+  const overall = Math.round(aeoScore * 0.4 + xray.agentic_readiness_score * 0.3 + seoScore * 0.2 + dnsScore * 0.1);
+
+  return {
+    domain,
+    brand_name: meta.brandName,
+    category: meta.category,
+    vertical_key: meta.verticalKey,
+    detected_cms: xray.detected_cms,
+    live_fetched: home.ok,
+    ttfb_ms: home.ms,
+    aeo_score: aeoScore,
+    agent_score: xray.agentic_readiness_score,
+    letter_grade: scoreToGrade(overall),
+    seo_score: seoScore,
+    dns_score: dnsScore,
+    overall_score: overall,
+    llms_txt_present: llmsPresent,
+    llms_full_present: llmsFullPresent,
+    ai_manifest_present: aiManifestPresent,
+    schema_count: meta.validJsonLd,
+    schema_types: meta.schemaTypes,
+    search_bots_blocked: blockedSearch,
+    spf_present: dns.spf_present,
+    dmarc_present: dns.dmarc_present,
+    passed_signals: xray.passed_signals,
+    total_signals: xray.total_signals,
+    js_blind_risk: xray.js_blind_risk,
+    hallucination_risks: xray.hallucination_risks,
+  };
+}
+
+async function runHeadToHeadCompare(yourUrl, competitorUrl) {
+  const [yours, rival] = await Promise.all([
+    crawlDomainSnapshotForBattle(yourUrl),
+    crawlDomainSnapshotForBattle(competitorUrl),
+  ]);
+  const delta = yours.overall_score - rival.overall_score;
+  const winner = delta > 2 ? yours.domain : delta < -2 ? rival.domain : "tie";
+  const moves = [];
+  if (yours.search_bots_blocked > 0) {
+    moves.push(`Unblock ${yours.search_bots_blocked} live AI search bot(s) in robots.txt immediately — right now AI engines default to ${rival.brand_name}.`);
+  }
+  if (!yours.llms_txt_present || !yours.llms_full_present || !yours.ai_manifest_present) {
+    moves.push(`Ship missing Agentic Web manifests (${[!yours.llms_txt_present && "/llms.txt", !yours.llms_full_present && "/llms-full.txt", !yours.ai_manifest_present && "/.well-known/ai-business.json"].filter(Boolean).join(", ")}) so AI agents cite ${yours.brand_name}'s exact pricing and claims over ${rival.brand_name}.`);
+  }
+  if (yours.schema_count === 0) {
+    moves.push(`Embed ${yours.category} Schema.org @graph JSON-LD (with FAQPage) so answer engines bind your offers directly.`);
+  }
+  if (yours.passed_signals < yours.total_signals) {
+    moves.push(`Close the ${yours.total_signals - yours.passed_signals} missing AI buying signal(s) on ${yours.domain} (${yours.hallucination_risks[0] || "add answer-first Q&A headings and visible proof"}) to reach 6/6 Agent X-Ray readiness.`);
+  }
+  if (!yours.dmarc_present) {
+    moves.push(`Add a DMARC TXT record on ${yours.domain} to reach 100% email trust for outbound and lifecycle capture.`);
+  }
+  moves.push(`Publish a grounded "${yours.brand_name} vs ${rival.brand_name}" comparison page with verified feature & pricing proof (staged in 1 click inside Marqit).`);
+  moves.push(`Seed 2 vetted third-party creator teardowns at 0% platform fee so AI models corroborate ${yours.brand_name} beyond owned pages.`);
+
+  return {
+    compared_at: new Date().toISOString(),
+    winner,
+    score_delta: delta,
+    yours,
+    competitor: rival,
+    winning_moves: moves.slice(0, 3),
+  };
+}
+
+function renderBadgeSvg(domain, snap) {
+  const aeo = snap?.aeo?.technical_score;
+  const score = aeo != null ? aeo : (snap?.agent_xray?.agentic_readiness_score ?? 0);
+  const grade = scoreToGrade(score);
+  const color = score >= 80 ? "#157A45" : score >= 60 ? "#9A5B13" : "#B42318";
+  const rightText = `${grade} · ${score}/100`;
+  const leftText = `Marqit AI-Ready`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="218" height="28" viewBox="0 0 218 28" role="img" aria-label="Marqit AI-Ready ${escHtml(domain)}: ${escHtml(rightText)}">
+  <title>Marqit AI-Ready (${escHtml(domain)}): ${escHtml(rightText)}</title>
+  <rect width="218" height="28" rx="14" fill="#111111"/>
+  <rect x="128" y="2" width="88" height="24" rx="12" fill="${color}"/>
+  <circle cx="15" cy="14" r="4" fill="#7DFFA8"/>
+  <text x="26" y="18" font-family="Inter,system-ui,sans-serif" font-size="11.5" font-weight="600" fill="#FFFFFF">${leftText}</text>
+  <text x="172" y="18" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="11" font-weight="700" fill="#FFFFFF">${escHtml(rightText)}</text>
+</svg>`;
+}
+
+async function dispatchWorkspaceWebhook(ws, eventName, payload) {
+  const hookUrl = ws?.webhooks?.url;
+  if (!hookUrl) return { delivered: false, reason: "no_webhook_configured" };
+  const check = normalizeAndCheckUrl(hookUrl);
+  if (check.error) return { delivered: false, reason: `blocked_ssrf:${check.error}` };
+  const body = {
+    source: "marqit",
+    event: eventName,
+    workspace_id: ws.workspace_id,
+    domain: ws.brand_dna?.domain,
+    timestamp: new Date().toISOString(),
+    text: `[Marqit · ${ws.brand_dna?.domain || "workspace"}] ${eventName}: ${payload.summary || JSON.stringify(payload)}`,
+    payload,
+  };
+  try {
+    const r = await fetch(check.url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "User-Agent": "Marqit-Webhook/1.0" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(4000),
+    });
+    const delivery = { ok: r.ok, status: r.status, event: eventName, at: new Date().toISOString() };
+    ws.webhooks.last_delivery = delivery;
+    return { delivered: r.ok, status: r.status, delivery };
+  } catch (err) {
+    const delivery = { ok: false, status: 0, event: eventName, error: err.message, at: new Date().toISOString() };
+    ws.webhooks.last_delivery = delivery;
+    return { delivered: false, error: err.message, delivery };
+  }
 }
 
 // ---- Dynamic Vector Social Scorecard SVG (/og/<domain>.svg) ----
@@ -2229,6 +2747,53 @@ function llmsTxtBody() {
 `;
 }
 
+function llmsFullTxtBody() {
+  return `${llmsTxtBody()}
+## Universal Business Coverage (Age of AI Agents)
+- SaaS & Software: Unblocks OAI-SearchBot/PerplexityBot/Claude-SearchBot, emits SoftwareApplication + FAQPage JSON-LD, stages grounded X-vs-Y comparison pages, and exposes GitHub CI regression gates.
+- E-Commerce & DTC: Emits OnlineStore/Product JSON-LD, Shopify/WooCommerce copy-paste AI Head Snippets, /llms-full.txt product & return truth, and 0%-fee creator UGC briefs with automated FTC #ad verification.
+- Local & Multi-Location Services: Emits LocalBusiness JSON-LD, appointment/contact cues, hallucination-proof service summaries, and white-label Executive Proof PDFs.
+- Agencies & B2B Consulting: Zero-login white-label client approval portals (/review/<token>), printable Executive Proof reports (/report/<token>), live competitor battle matrices, and Slack/Zapier webhook alerts.
+
+## Agentic Web Discovery & Live Verification Endpoints
+- Full Knowledge Base: \`GET ${PUBLIC_BASE_URL}/llms-full.txt\`
+- Agent Discovery Manifest: \`GET ${PUBLIC_BASE_URL}/.well-known/ai-business.json\`
+- Live Head-to-Head Competitor AI Battle: \`POST ${PUBLIC_BASE_URL}/api/public/compare\` with \`{"your_url":"a.com","competitor_url":"b.com"}\`
+- Embeddable Live Verification Shield: \`GET ${PUBLIC_BASE_URL}/badge/<domain>.svg\`
+- Dynamic Social Scorecard SVG: \`GET ${PUBLIC_BASE_URL}/og/<domain>.svg\`
+`;
+}
+
+function aiBusinessJsonBody() {
+  return {
+    schema_version: "1.0",
+    name: "Marqit",
+    domain: "marqit.si",
+    canonical_url: `${PUBLIC_BASE_URL}/`,
+    business_category: "AI Search (AEO), Technical SEO, Creator Ops & Autonomous GTM Operating System",
+    summary: "Drop one URL to audit what AI agents see, ship a 6-file Agentic Web Readiness Kit, beat competitors in AI answers, run 0%-fee creator ops, and automate GTM with human guardrails.",
+    agent_discovery: {
+      llms_txt: `${PUBLIC_BASE_URL}/llms.txt`,
+      llms_full_txt: `${PUBLIC_BASE_URL}/llms-full.txt`,
+      mcp_endpoint: `${PUBLIC_BASE_URL}/mcp`,
+      instant_audit_api: `${PUBLIC_BASE_URL}/api/audit/instant`,
+      compare_domains_api: `${PUBLIC_BASE_URL}/api/public/compare`,
+      live_badge_svg_template: `${PUBLIC_BASE_URL}/badge/{domain}.svg`,
+    },
+    pricing: {
+      currency: "USD",
+      tiers: [
+        { name: "Free & Self-Hosted", price_monthly: 0, includes: "Ungated multi-page audit, 6-file Agentic Kit, BYOK probes ($0 fee), self-hosted Rust binary" },
+        { name: "Cloud Starter", price_monthly: 79, includes: "1 cloud workspace, 48 playbooks, L1/L2 guardrails, weekly crawl & DNS monitoring" },
+        { name: "Growth Autopilot", price_monthly: 199, includes: "3 workspaces, opt-in L3 Autopilot, 0%-fee BYOC creator ops, Slack/Zapier webhooks, MCP" },
+        { name: "Scale / Agency", price_monthly: 499, includes: "10 client workspaces, zero-login client portals, white-label Executive Proof PDFs, competitor matrices" },
+      ],
+      platform_data_markup_pct: 0,
+      creator_escrow_markup_pct: 0,
+    },
+  };
+}
+
 function robotsTxtBody() {
   return [
     "User-agent: OAI-SearchBot",
@@ -2317,6 +2882,16 @@ async function handleMcp(env, session, request) {
             description: "Run deterministic Anti-Slop, Brand Voice, and platform compliance checks on draft text.",
             inputSchema: { type: "object", properties: { workspace_id: { type: "string" }, channel: { type: "string" }, text: { type: "string" } }, required: ["workspace_id", "text"] },
           },
+          {
+            name: "gtm.xray_agent_view",
+            description: "Inspect what AI agents actually see on a URL: buying signals, JS-blindness risk, hallucination risks, letter grade, and universal JSON-LD/llms.txt snippet.",
+            inputSchema: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+          },
+          {
+            name: "gtm.compare_domains",
+            description: "Run a live side-by-side AI search & Agentic Readiness battle between two domains and return the 3 highest-impact moves to win.",
+            inputSchema: { type: "object", properties: { your_url: { type: "string" }, competitor_url: { type: "string" } }, required: ["your_url", "competitor_url"] },
+          },
         ],
       },
     });
@@ -2353,6 +2928,19 @@ async function handleMcp(env, session, request) {
         const ws = await loadSessionWorkspace(env, session, args.workspace_id);
         if (!ws) throw new Error("workspace not found");
         data = evaluateArtifact(ws.brand_dna, args.channel || "seo", "cms_draft_write", args.text || "");
+      } else if (toolName === "gtm.xray_agent_view") {
+        const res = await runInstantAudit(env, session, args.url);
+        if (res.error) throw new Error(res.error);
+        data = {
+          domain: res.bundle.domain,
+          brand_name: res.bundle.brand_dna.brand_name,
+          category: res.bundle.brand_dna.category,
+          aeo_technical_score: res.bundle.aeo.technical_score,
+          agent_xray: res.bundle.agent_xray,
+          badge_url: res.bundle.badge_url,
+        };
+      } else if (toolName === "gtm.compare_domains") {
+        data = await runHeadToHeadCompare(args.your_url, args.competitor_url);
       } else {
         throw new Error(`unknown or write-restricted MCP tool: ${toolName}`);
       }
@@ -2407,11 +2995,32 @@ export default {
     if (method === "GET" && pathname === "/llms.txt") {
       return textRes(llmsTxtBody(), "text/markdown; charset=utf-8");
     }
+    if (method === "GET" && pathname === "/llms-full.txt") {
+      return textRes(llmsFullTxtBody(), "text/markdown; charset=utf-8");
+    }
+    if (method === "GET" && pathname === "/.well-known/ai-business.json") {
+      return jsonRes(aiBusinessJsonBody());
+    }
     if (method === "GET" && pathname === "/robots.txt") {
       return textRes(robotsTxtBody(), "text/plain; charset=utf-8");
     }
     if (method === "GET" && pathname === "/sitemap.xml") {
       return textRes(sitemapXmlBody(), "application/xml; charset=utf-8");
+    }
+
+    // Embeddable Live AI-Readiness Verification Shield: GET /badge/<domain>.svg
+    const badgeSvgM = pathname.match(/^\/badge\/([^/]+)\.svg$/);
+    if (method === "GET" && badgeSvgM) {
+      const targetDomain = decodeURIComponent(badgeSvgM[1]).toLowerCase().replace(/^www\./, "");
+      let snap = await kvGetJson(env, `pub_audit:${targetDomain}`);
+      if (!snap) {
+        const res = await runInstantAudit(env, session, targetDomain);
+        if (!res.error) snap = await kvGetJson(env, `pub_audit:${res.bundle.domain}`);
+      }
+      return new Response(renderBadgeSvg(targetDomain, snap), {
+        status: 200,
+        headers: { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "public, max-age=300" },
+      });
     }
 
     // Public Shareable Audit Permalink: GET /audit/<domain>
@@ -2496,6 +3105,13 @@ export default {
         return jsonRes({ error: "Invalid review action" }, 400);
       }
       card.updated_at = new Date().toISOString();
+      if (ws.webhooks?.url && (ws.webhooks.events || []).includes("client_review")) {
+        await dispatchWorkspaceWebhook(ws, "client_review", {
+          summary: `${clientName} marked "${card.title}" as ${body.action}`,
+          card_id: card.id,
+          state: card.state,
+        });
+      }
       await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
       return jsonRes({ ok: true, card_id: card.id, state: card.state, receipt_hash: card.receipt_hash });
     }
@@ -2559,7 +3175,15 @@ export default {
         return jsonRes({ error: "Unsupported creator brief action" }, 400);
       }
       await kvPutJson(env, `pub_brief:${token}`, brief, 86400 * 30);
-      if (ws) await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+      if (ws) {
+        if (brief.status === "ftc_verified" && ws.webhooks?.url && (ws.webhooks.events || []).includes("ftc_verified")) {
+          await dispatchWorkspaceWebhook(ws, "ftc_verified", {
+            summary: `${brief.creator_handle} passed automated FTC #ad disclosure check (${brief.post_url || "link recorded"})`,
+            deal_id: brief.deal_id,
+          });
+        }
+        await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+      }
       return jsonRes({ ok: true, status: brief.status });
     }
 
@@ -2590,6 +3214,22 @@ export default {
     // Streamable HTTP MCP Endpoint
     if (method === "POST" && pathname === "/mcp") {
       return respond(await handleMcp(env, session, request));
+    }
+
+    // Public Live Head-to-Head Dual-Domain AI Battle (You vs. Competitor)
+    if (method === "POST" && pathname === "/api/public/compare") {
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return jsonRes({ error: "Invalid JSON body" }, 400);
+      }
+      try {
+        const battle = await runHeadToHeadCompare(body.your_url, body.competitor_url);
+        return respond(jsonRes(battle));
+      } catch (err) {
+        return respond(jsonRes({ error: err.message || "Comparison failed" }, 400));
+      }
     }
 
     // Public Creator Handle Preview Scorer (for Landing Page interactive BYOC widget)
@@ -2642,22 +3282,79 @@ export default {
       return respond(jsonRes(ws));
     }
 
-    // Export Downloadable AEO Fix Kit JSON/Files + Ready-to-Drop CI GitHub Action
+    // Export Full 6-File Agentic Web Readiness Kit + CMS Install Guides
     const wsExportM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/export\/aeo-kit$/);
     if (method === "GET" && wsExportM) {
       const ws = await loadSessionWorkspace(env, session, wsExportM[1]);
       if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
       const aeo = ws.latest_audit?.aeo || {};
+      const xray = ws.latest_audit?.agent_xray || {};
       const domain = ws.brand_dna?.domain || "site";
       const ghAction = buildGithubActionYaml(domain);
+      const llmsFull = aeo.generated_llms_full_txt || buildLlmsFullTxt({
+        brandName: ws.brand_dna?.brand_name || domain,
+        category: ws.brand_dna?.category || "Business",
+        h1: ws.brand_dna?.one_liner,
+        h2Samples: [],
+        stack: ws.brand_dna?.detected_stack || [],
+        bodyPreview: ws.brand_dna?.one_liner || "",
+      }, domain, ws.brand_dna?.one_liner || "", ws.latest_audit?.seo?.crawled_pages || [], ws.latest_audit?.dns || {});
+      const aiManifest = aeo.generated_ai_business_json || buildAiBusinessManifest({
+        brandName: ws.brand_dna?.brand_name || domain,
+        category: ws.brand_dna?.category || "Business",
+        verticalKey: ws.brand_dna?.vertical_key || "saas",
+        stack: ws.brand_dna?.detected_stack || [],
+      }, domain, ws.brand_dna?.one_liner || "", ws.latest_audit?.seo?.crawled_pages || []);
       const files = {
         "robots.txt": aeo.generated_robots_patch || "",
         "llms.txt": aeo.generated_llms_txt || "",
+        "llms-full.txt": llmsFull,
+        "ai-business.json": JSON.stringify(aiManifest, null, 2),
         "schema.jsonld": JSON.stringify(aeo.generated_jsonld || {}, null, 2),
         "marqit-aeo-check.yml": ghAction,
-        "MARQIT_PATCH.md": `# Marqit AEO & SEO Fix Kit for ${domain}\n\n1. Update \`/robots.txt\` to allow live AI search crawlers (\`OAI-SearchBot\`, \`PerplexityBot\`, \`Claude-SearchBot\`).\n2. Publish \`/llms.txt\` at your site root.\n3. Embed \`schema.jsonld\` inside \`<script type="application/ld+json">\` on your homepage.\n4. Drop \`.github/workflows/marqit-aeo-check.yml\` into your repo to prevent future noindex/crawler regressions.\n\n## robots.txt\n\`\`\`txt\n${aeo.generated_robots_patch || ""}\n\`\`\`\n\n## llms.txt\n\`\`\`markdown\n${aeo.generated_llms_txt || ""}\n\`\`\`\n\n## schema.jsonld\n\`\`\`json\n${JSON.stringify(aeo.generated_jsonld || {}, null, 2)}\n\`\`\`\n\n## .github/workflows/marqit-aeo-check.yml\n\`\`\`yaml\n${ghAction}\`\`\`\n`,
+        "MARQIT_PATCH.md": `# Marqit 6-File Agentic Web Readiness Kit for ${domain}\n\n1. Update \`/robots.txt\` to allow live AI search crawlers (\`OAI-SearchBot\`, \`PerplexityBot\`, \`Claude-SearchBot\`).\n2. Publish \`/llms.txt\` (concise index) and \`/llms-full.txt\` (complete factual knowledge base) at your site root.\n3. Publish \`/.well-known/ai-business.json\` for autonomous shopping/booking agent discovery.\n4. Embed \`schema.jsonld\` inside \`<script type="application/ld+json">\` on your homepage.\n5. Drop \`.github/workflows/marqit-aeo-check.yml\` into your repo to block future noindex/crawler regressions.\n\n## robots.txt\n\`\`\`txt\n${aeo.generated_robots_patch || ""}\n\`\`\`\n\n## llms.txt\n\`\`\`markdown\n${aeo.generated_llms_txt || ""}\n\`\`\`\n\n## llms-full.txt\n\`\`\`markdown\n${llmsFull}\n\`\`\`\n\n## .well-known/ai-business.json\n\`\`\`json\n${JSON.stringify(aiManifest, null, 2)}\n\`\`\`\n\n## schema.jsonld\n\`\`\`json\n${JSON.stringify(aeo.generated_jsonld || {}, null, 2)}\n\`\`\`\n\n## .github/workflows/marqit-aeo-check.yml\n\`\`\`yaml\n${ghAction}\`\`\`\n`,
       };
-      return respond(jsonRes({ domain, files }));
+      return respond(jsonRes({
+        domain,
+        detected_cms: xray.detected_cms || "Custom / HTML",
+        badge_url: `${PUBLIC_BASE_URL}/badge/${encodeURIComponent(domain)}.svg`,
+        universal_meta_snippet: xray.universal_meta_snippet || "",
+        install_guides: buildCmsInstallGuides(domain),
+        files,
+      }));
+    }
+
+    // Configure & Test Workspace Slack / Discord / Zapier Webhooks
+    const wsWebhookM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/webhooks$/);
+    if (method === "POST" && wsWebhookM) {
+      const ws = await loadSessionWorkspace(env, session, wsWebhookM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const body = await request.json();
+      const rawHook = String(body.url || "").trim();
+      if (rawHook) {
+        const chk = normalizeAndCheckUrl(rawHook);
+        if (chk.error) return respond(jsonRes({ error: `Webhook URL blocked: ${chk.error}` }, 400));
+      }
+      const events = Array.isArray(body.events) ? body.events.map(String).slice(0, 8) : ["client_review", "rescan_delta", "ftc_verified"];
+      ws.webhooks = {
+        url: rawHook,
+        events,
+        last_delivery: ws.webhooks?.last_delivery || null,
+        updated_at: new Date().toISOString(),
+      };
+      await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+      return respond(jsonRes({ ok: true, webhooks: ws.webhooks }));
+    }
+
+    const wsWebhookTestM = pathname.match(/^\/api\/v1\/workspaces\/([^/]+)\/webhooks\/test$/);
+    if (method === "POST" && wsWebhookTestM) {
+      const ws = await loadSessionWorkspace(env, session, wsWebhookTestM[1]);
+      if (!ws) return respond(jsonRes({ error: "Workspace not found" }, 404));
+      const res = await dispatchWorkspaceWebhook(ws, "test_ping", {
+        summary: `Connected Marqit alerts for ${ws.brand_dna?.domain}. AEO score: ${ws.latest_audit?.aeo?.technical_score ?? "--"}/100.`,
+      });
+      await kvPutJson(env, `ws:${ws.workspace_id}`, ws);
+      return respond(jsonRes(res));
     }
 
     // 1-Click Re-Scan Active Domain (Preserves Edits, Deals & Appends Longitudinal History!)

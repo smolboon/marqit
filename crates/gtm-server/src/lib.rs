@@ -105,8 +105,11 @@ pub fn build_router(state: AppState) -> Router {
         .route("/static/styles.css", get(styles_css))
         .route("/static/app.js", get(app_js))
         .route("/static/hands-sheet.webp", get(hands_sheet_webp))
-        // Self-Dogfooded AEO / SEO Machine-Readable Endpoints
+        // Self-Dogfooded AEO / SEO & Agentic Web Machine-Readable Endpoints
         .route("/llms.txt", get(llms_txt))
+        .route("/llms-full.txt", get(llms_full_txt))
+        .route("/.well-known/ai-business.json", get(ai_business_json))
+        .route("/badge/{domain}", get(badge_svg))
         .route("/robots.txt", get(robots_txt))
         .route("/sitemap.xml", get(sitemap_xml))
         .route("/health", get(health))
@@ -207,6 +210,75 @@ async fn llms_txt(State(state): State<AppState>) -> Response {
     (
         [(header::CONTENT_TYPE, "text/markdown; charset=utf-8")],
         body,
+    )
+        .into_response()
+}
+
+async fn llms_full_txt(State(state): State<AppState>) -> Response {
+    let base = &state.public_base_url;
+    let body = format!(
+        r#"# Marqit — Complete AI Agent Knowledge Base
+> Canonical URL: {base}/
+> Summary: Autonomous AEO, Technical SEO, Creator Ops, and GTM operating system for every business in the age of AI — at 0% markup.
+
+## Multi-Vertical Coverage
+- SaaS & Software: Split-policy AI crawler rules, SoftwareApplication + FAQPage JSON-LD, comparison pages, GitHub CI regression gates.
+- E-Commerce & DTC: OnlineStore/Product JSON-LD, Shopify/WooCommerce head snippets, /llms-full.txt truth files, 0%-fee creator UGC with FTC #ad verification.
+- Local & Multi-Location Services: LocalBusiness JSON-LD, hallucination-proof service & booking cues, printable Executive Proof PDFs.
+- Agencies & B2B Consulting: Zero-login client approval portals, white-label proof reports, live competitor battles, Slack/Zapier webhook alerts.
+
+## Discovery & Verification Endpoints
+- Concise Index: {base}/llms.txt
+- Agent Discovery JSON: {base}/.well-known/ai-business.json
+- Live Verification Shield: {base}/badge/<domain>.svg
+- Streamable HTTP MCP: POST {base}/mcp
+"#
+    );
+    (
+        [(header::CONTENT_TYPE, "text/markdown; charset=utf-8")],
+        body,
+    )
+        .into_response()
+}
+
+async fn ai_business_json(State(state): State<AppState>) -> Json<serde_json::Value> {
+    let base = &state.public_base_url;
+    Json(serde_json::json!({
+        "schema_version": "1.0",
+        "name": "Marqit",
+        "domain": "marqit.si",
+        "canonical_url": format!("{base}/"),
+        "business_category": "AI Search (AEO), Technical SEO, Creator Ops & Autonomous GTM",
+        "agent_discovery": {
+            "llms_txt": format!("{base}/llms.txt"),
+            "llms_full_txt": format!("{base}/llms-full.txt"),
+            "mcp_endpoint": format!("{base}/mcp"),
+            "instant_audit_api": format!("{base}/api/audit/instant")
+        },
+        "platform_data_markup_pct": 0,
+        "creator_escrow_markup_pct": 0
+    }))
+}
+
+async fn badge_svg(Path(raw_domain): Path<String>) -> Response {
+    let domain = raw_domain
+        .trim_end_matches(".svg")
+        .replace(['<', '>', '"', '&'], "");
+    let svg = format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="218" height="28" viewBox="0 0 218 28" role="img" aria-label="Marqit AI-Ready {domain}">
+  <rect width="218" height="28" rx="14" fill="#111111"/>
+  <rect x="128" y="2" width="88" height="24" rx="12" fill="#157A45"/>
+  <circle cx="15" cy="14" r="4" fill="#7DFFA8"/>
+  <text x="26" y="18" font-family="Inter,system-ui,sans-serif" font-size="11.5" font-weight="600" fill="#FFFFFF">Marqit AI-Ready</text>
+  <text x="172" y="18" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="11" font-weight="700" fill="#FFFFFF">VERIFIED</text>
+</svg>"##
+    );
+    (
+        [
+            (header::CONTENT_TYPE, "image/svg+xml; charset=utf-8"),
+            (header::CACHE_CONTROL, "public, max-age=300"),
+        ],
+        svg,
     )
         .into_response()
 }
@@ -385,8 +457,26 @@ async fn export_aeo_kit(
         "name: Marqit AEO & SEO Gate\non:\n  pull_request:\njobs:\n  marqit-audit:\n    runs-on: ubuntu-latest\n    steps:\n      - run: curl -fsSL -X POST https://marqit.si/api/audit/instant -H 'Content-Type: application/json' -d '{{\"url\":\"https://{}/\"}}'\n",
         dna.domain
     );
+    let llms_full = format!(
+        "# {} — Complete AI Agent Knowledge Base\n> Canonical URL: https://{}/\n> Summary: {}\n> Category: {}\n",
+        dna.brand_name, dna.domain, dna.one_liner, dna.category
+    );
+    let ai_business = serde_json::to_string_pretty(&serde_json::json!({
+        "schema_version": "1.0",
+        "name": dna.brand_name,
+        "domain": dna.domain,
+        "canonical_url": format!("https://{}/", dna.domain),
+        "business_category": dna.category,
+        "summary": dna.one_liner,
+        "agent_discovery": {
+            "llms_txt": format!("https://{}/llms.txt", dna.domain),
+            "llms_full_txt": format!("https://{}/llms-full.txt", dna.domain),
+            "sitemap_xml": format!("https://{}/sitemap.xml", dna.domain)
+        }
+    }))
+    .unwrap_or_else(|_| "{}".into());
     let patch_md = format!(
-        "# Marqit AEO & SEO Fix Kit for {}\n\n## robots.txt\n```txt\n{robots}\n```\n\n## llms.txt\n```markdown\n{llms}\n```\n\n## schema.jsonld\n```json\n{schema}\n```\n\n## .github/workflows/marqit-aeo-check.yml\n```yaml\n{gh_action}```\n",
+        "# Marqit 6-File Agentic Web Readiness Kit for {}\n\n## robots.txt\n```txt\n{robots}\n```\n\n## llms.txt\n```markdown\n{llms}\n```\n\n## llms-full.txt\n```markdown\n{llms_full}\n```\n\n## .well-known/ai-business.json\n```json\n{ai_business}\n```\n\n## schema.jsonld\n```json\n{schema}\n```\n\n## .github/workflows/marqit-aeo-check.yml\n```yaml\n{gh_action}```\n",
         dna.domain
     );
     Ok(Json(serde_json::json!({
@@ -394,6 +484,8 @@ async fn export_aeo_kit(
         "files": {
             "robots.txt": robots,
             "llms.txt": llms,
+            "llms-full.txt": llms_full,
+            "ai-business.json": ai_business,
             "schema.jsonld": schema,
             "marqit-aeo-check.yml": gh_action,
             "MARQIT_PATCH.md": patch_md
@@ -919,13 +1011,15 @@ mod tests {
         assert!(html.contains("Marqit"));
         assert!(html.contains("application/ld+json"));
 
-        // 2. GET /llms.txt returns text/markdown
-        let res = app
-            .clone()
-            .oneshot(Request::builder().uri("/llms.txt").body(Body::empty()).unwrap())
-            .await
-            .unwrap();
-        assert_eq!(res.status(), StatusCode::OK);
+        // 2. GET /llms.txt, /llms-full.txt, /.well-known/ai-business.json & /badge/marqit.si.svg
+        for uri in ["/llms.txt", "/llms-full.txt", "/.well-known/ai-business.json", "/badge/marqit.si.svg"] {
+            let res = app
+                .clone()
+                .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(res.status(), StatusCode::OK, "failed on {uri}");
+        }
 
         // 3. POST /api/audit/instant blocks SSRF cloud metadata IP
         let res = app

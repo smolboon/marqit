@@ -447,6 +447,51 @@
       document.getElementById("card-ugc-hook").textContent = hook ? `"${hook.opening_3s}"` : "";
       document.getElementById("card-ugc-meta").textContent =
         `Promo: ${d.ugc_brief.promo_code} \u00b7 Shortlink: /r/${d.ugc_brief.short_code} \u00b7 FTC #ad Gate Armed`;
+
+      // Update Live AI Agent X-Ray Lens
+      const xray = d.agent_xray;
+      if (xray) {
+        const gradeEl = document.getElementById("xray-grade-letter");
+        const scoreEl = document.getElementById("xray-grade-score");
+        const cmsEl = document.getElementById("xray-cms-badge");
+        const sigCountEl = document.getElementById("xray-signal-count");
+        const sigGridEl = document.getElementById("xray-signals-grid");
+        const risksEl = document.getElementById("xray-risks-list");
+        const ratioEl = document.getElementById("xray-signal-ratio");
+        const rawEl = document.getElementById("xray-raw-facts");
+        const badgeImg = document.getElementById("xray-badge-preview");
+
+        if (gradeEl) gradeEl.textContent = xray.letter_grade || "B";
+        if (scoreEl) scoreEl.textContent = `${xray.agentic_readiness_score}/100`;
+        if (cmsEl) cmsEl.textContent = `Detected: ${xray.detected_cms || "HTML"}`;
+        if (sigCountEl) {
+          sigCountEl.textContent = `${xray.passed_signals} / ${xray.total_signals} Visible`;
+          sigCountEl.className = `badge ${xray.passed_signals >= 5 ? "badge-ship" : xray.passed_signals >= 3 ? "badge-emerald" : "badge-amber"}`;
+        }
+        if (sigGridEl) {
+          sigGridEl.innerHTML = (xray.buying_signals || []).map(s => `
+            <div class="xray-signal ${s.ok ? "ok" : "miss"}">
+              <span>${s.ok ? "\u2713" : "\u00d7"}</span>
+              <div><strong>${esc(s.label)}</strong><div class="mono" style="font-size:10.5px;color:var(--ink-muted);">${esc(s.detail)}</div></div>
+            </div>`).join("");
+        }
+        if (risksEl) {
+          const risks = xray.hallucination_risks || [];
+          risksEl.innerHTML = risks.length
+            ? `<strong>Hallucination Risk (${risks.length}):</strong> ${esc(risks[0])}`
+            : `<strong style="color:var(--status-ok);">Low Hallucination Risk:</strong> Key buying signals and structured truth are visible to AI agents.`;
+        }
+        if (ratioEl) {
+          ratioEl.textContent = `${xray.visible_words} words \u00b7 ${xray.js_blind_risk ? "JS-Blind Risk" : "SSR Readable"}`;
+          ratioEl.className = `badge ${xray.js_blind_risk ? "badge-block" : "badge-neutral"}`;
+        }
+        if (rawEl) {
+          rawEl.textContent = (xray.extracted_facts || []).join("\n");
+        }
+        if (badgeImg && d.badge_url) {
+          badgeImg.src = `/badge/${encodeURIComponent(d.domain)}.svg`;
+        }
+      }
     }
 
     // Dynamic Landing Page Personalization: updates Section 3 Benchmark for YOUR domain!
@@ -850,7 +895,8 @@
       claude_code: `claude mcp add --transport http marqit ${origin}/mcp`,
       cursor: JSON.stringify({ mcpServers: { marqit: { url: `${origin}/mcp`, transport: "http" } } }, null, 2),
       github_ci: `# .github/workflows/marqit-aeo-check.yml\non: [pull_request]\njobs:\n  aeo_gate:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          V=$(curl -sS -X POST ${origin}/api/audit/instant \\\n            -H 'Content-Type: application/json' \\\n            -d '{"url":"https://yourcompany.com"}' | jq -r '.aeo.verdict')\n          [ "$V" != "BLOCK" ]`,
-      llms: `Read ${origin}/llms.txt and connect to ${origin}/mcp to audit my site and draft AEO fixes.`,
+      ai_business: `curl -sS ${origin}/.well-known/ai-business.json | jq .`,
+      llms: `Read ${origin}/llms-full.txt and connect to ${origin}/mcp (7 tools incl. gtm.xray_agent_view & gtm.compare_domains).`,
     };
     let activeMcpClient = "claude_code";
     const mcpBox = document.getElementById("mcp-preview-box");
@@ -868,7 +914,7 @@
     });
     document.getElementById("copy-agent-cmd")?.addEventListener("click", () => {
       navigator.clipboard?.writeText(MCP_SNIPPETS[activeMcpClient]);
-      showToast("Copied MCP setup snippet to clipboard.");
+      showToast("Copied agent snippet to clipboard.");
     });
     document.getElementById("test-mcp-btn")?.addEventListener("click", async () => {
       const res = await fetch("/mcp", {
@@ -879,6 +925,229 @@
       const json = await res.json();
       if (mcpBox) mcpBox.textContent = JSON.stringify(json, null, 2);
       showToast(`Live POST /mcp responded with ${(json.result?.tools || []).length} tools.`);
+    });
+
+    // Copy 1-Line Head Snippet & Embeddable Live Verification Badge on Landing Page
+    document.getElementById("xray-copy-snippet-btn")?.addEventListener("click", () => {
+      const snippet = lastAuditBundle?.agent_xray?.universal_meta_snippet ||
+        `<link rel="alternate" type="text/markdown" href="/llms.txt" title="LLM Context" />\n<link rel="alternate" type="application/json" href="/.well-known/ai-business.json" title="AI Business Manifest" />`;
+      navigator.clipboard?.writeText(snippet);
+      showToast("Copied 1-line Universal AI Head Snippet (Shopify / Webflow / WordPress / Next.js).");
+    });
+    document.getElementById("xray-copy-badge-btn")?.addEventListener("click", () => {
+      const dom = lastAuditBundle?.domain || "marqit.si";
+      const html = `<a href="${origin}/audit/${encodeURIComponent(dom)}" target="_blank" rel="noopener"><img src="${origin}/badge/${encodeURIComponent(dom)}.svg" alt="Marqit AI-Ready Verified" height="28" /></a>`;
+      navigator.clipboard?.writeText(html);
+      showToast(`Copied live embeddable AI-Ready badge HTML for ${dom}!`);
+    });
+
+    // Live Head-to-Head "You vs. Competitor" AI Battle
+    async function runBattle(yourUrl, compUrl) {
+      const btn = document.getElementById("battle-submit-btn");
+      const badge = document.getElementById("battle-winner-badge");
+      const head = document.getElementById("battle-headline");
+      const cols = document.getElementById("battle-columns");
+      const moves = document.getElementById("battle-moves");
+      if (btn) { btn.disabled = true; btn.textContent = "Crawling Both Live..."; }
+      if (badge) { badge.textContent = "Live Dual Crawl..."; badge.className = "badge badge-amber"; }
+      try {
+        const res = await fetch("/api/public/compare", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ your_url: yourUrl, competitor_url: compUrl }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          if (badge) { badge.textContent = "Blocked"; badge.className = "badge badge-block"; }
+          if (head) head.textContent = data.error || "Could not compare those URLs.";
+          return;
+        }
+        const y = data.yours;
+        const c = data.competitor;
+        const youWon = data.winner === y.domain;
+        const tie = data.winner === "tie";
+        if (badge) {
+          badge.textContent = tie ? "DEAD HEAT" : youWon ? `${y.brand_name} Leads (+${Math.abs(data.score_delta)})` : `${c.brand_name} Leads (+${Math.abs(data.score_delta)})`;
+          badge.className = `badge ${youWon ? "badge-ship" : tie ? "badge-neutral" : "badge-block"}`;
+        }
+        if (head) {
+          head.textContent = tie
+            ? `${y.domain} (${y.overall_score}) and ${c.domain} (${c.overall_score}) are tied — ship the 6-file Agent Kit to take #1.`
+            : youWon
+              ? `${y.domain} leads ${c.domain} (${y.overall_score} vs ${c.overall_score}) in AI-era readiness.`
+              : `${c.domain} currently beats ${y.domain} (${c.overall_score} vs ${y.overall_score}) in AI search & agent readability.`;
+        }
+        const renderSide = (s, isWinner, label) => `
+          <div class="battle-side ${isWinner ? "winner" : ""}">
+            <div class="cell-kicker">
+              <span>${esc(label)} &middot; ${esc(s.domain)}</span>
+              <span class="badge ${isWinner ? "badge-ship" : "badge-neutral"}">Grade ${esc(s.letter_grade)} &middot; ${s.overall_score}/100</span>
+            </div>
+            <strong style="font-size:18px;display:block;margin-bottom:4px;">${esc(s.brand_name)}</strong>
+            <div class="mono" style="font-size:11px;color:var(--ink-muted);margin-bottom:12px;">${esc(s.category)} &middot; ${esc(s.detected_cms)} &middot; ${s.ttfb_ms}ms</div>
+            <div class="mono" style="font-size:12px;display:grid;gap:6px;">
+              <div class="receipt-row"><span>AI Search (AEO)</span><strong>${s.aeo_score}/100</strong></div>
+              <div class="receipt-row"><span>AI Agent X-Ray</span><strong>${s.agent_score}/100 (${s.passed_signals}/${s.total_signals} signals)</strong></div>
+              <div class="receipt-row"><span>Technical SEO</span><strong>${s.seo_score}/100</strong></div>
+              <div class="receipt-row"><span>/llms.txt &amp; Schema</span><strong>${s.llms_txt_present ? "/llms.txt \u2713" : "No /llms.txt"} &middot; ${s.schema_count} JSON-LD</strong></div>
+              <div class="receipt-row" style="border-bottom:none;"><span>Email Trust (DNS)</span><strong>SPF ${s.spf_present ? "\u2713" : "\u2717"} &middot; DMARC ${s.dmarc_present ? "\u2713" : "\u2717"}</strong></div>
+            </div>
+          </div>`;
+        if (cols) {
+          cols.classList.remove("hidden");
+          cols.innerHTML = renderSide(y, youWon, "Your Business") + renderSide(c, !youWon && !tie, "Competitor");
+        }
+        if (moves) {
+          moves.classList.remove("hidden");
+          moves.innerHTML = `
+            <div class="mono" style="font-size:11px;color:var(--ink-muted);text-transform:uppercase;margin-bottom:8px;">3 Concrete Moves to Beat ${esc(c.brand_name)} in AI Answers This Week</div>
+            <ol style="margin:0;padding-left:18px;font-size:13.5px;color:var(--ink-primary);display:grid;gap:6px;">
+              ${(data.winning_moves || []).map(m => `<li>${esc(m)}</li>`).join("")}
+            </ol>`;
+        }
+        showToast(`Live AI Battle complete: ${y.domain} (${y.overall_score}) vs ${c.domain} (${c.overall_score}).`);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "Run Live AI Battle \u2192"; }
+      }
+    }
+
+    document.getElementById("battle-form")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const y = document.getElementById("battle-your-url")?.value.trim();
+      const c = document.getElementById("battle-comp-url")?.value.trim();
+      if (y && c) runBattle(y, c);
+    });
+    document.querySelectorAll("[data-battle-pair]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const [y, c] = btn.dataset.battlePair.split("|");
+        const yIn = document.getElementById("battle-your-url");
+        const cIn = document.getElementById("battle-comp-url");
+        if (yIn) yIn.value = y;
+        if (cIn) cIn.value = c;
+        runBattle(y, c);
+      });
+    });
+
+    // 4-Vertical Universal Business Switcher
+    const VERTICALS = {
+      saas: {
+        kicker: "SAAS & AI SOFTWARE PLAYBOOK",
+        schema: "SoftwareApplication + FAQPage",
+        title: "Turn ChatGPT, Perplexity & Claude into your #1 inbound sales rep.",
+        desc: "B2B buyers now ask AI to build their 3-vendor shortlist before ever visiting Google. Marqit unblocks search bots, publishes your factual /llms-full.txt, builds grounded competitor comparison pages, and guards every PR with a GitHub CI gate.",
+        prompt: "\"Compare the top 3 developer email APIs for deliverability, transparent pricing, and 5-minute setup.\"",
+        bullets: [
+          "Auto-generates 6-file Agentic Kit: robots.txt, /llms.txt, /llms-full.txt, ai-business.json, JSON-LD & GitHub CI Gate.",
+          "Live-crawls real competitors to build non-thin X-vs-Y pages and verified feature matrices.",
+          "Connects directly to Claude Code, Cursor & Codex via native POST /mcp.",
+        ],
+        codeLabel: "SAAS AGENTIC MANIFEST",
+        code: `{\n  "@type": "SoftwareApplication",\n  "applicationCategory": "BusinessApplication",\n  "agent_discovery": {\n    "llms_full_txt": "/llms-full.txt",\n    "ai_business": "/.well-known/ai-business.json"\n  }\n}`,
+        cms: "Works with Next.js, Vercel, Cloudflare & custom apps",
+      },
+      ecommerce: {
+        kicker: "E-COMMERCE & DTC BRAND PLAYBOOK",
+        schema: "OnlineStore + Product + FAQPage",
+        title: "Get recommended by AI shopping agents—and scale creators at 0% fee.",
+        desc: "Shopping agents skip stores with missing pricing metadata, opaque return policies, or zero structured reviews. Marqit emits a 1-line Shopify/WooCommerce AI Head Snippet, factual /llms-full.txt catalog truth, and two-way creator briefs with automatic FTC #ad verification.",
+        prompt: "\"What is the most durable washable merino sneaker under $150 with free 30-day returns?\"",
+        bullets: [
+          "1-line copy-paste Shopify & WooCommerce head snippet — zero engineering sprint required.",
+          "Publishes /llms-full.txt with clear pricing, shipping & return cues so AI shopping bots stop hallucinating.",
+          "Paste any TikTok/YouTube creator handle, lock scope via zero-login brief link, and pay at 0% Marqit fee.",
+        ],
+        codeLabel: "E-COMMERCE AI DISCOVERY",
+        code: `{\n  "@type": "OnlineStore",\n  "merchant_truth": "/llms-full.txt",\n  "creator_escrow_fee_pct": 0,\n  "ftc_disclosure_gate": "#ad / Paid Partnership required"\n}`,
+        cms: "1-line install for Shopify, WooCommerce & Webflow stores",
+      },
+      local: {
+        kicker: "LOCAL & MULTI-LOCATION SERVICE PLAYBOOK",
+        schema: "LocalBusiness + FAQPage",
+        title: "Become the #1 local business AI recommends and books.",
+        desc: "Patients, homeowners, and clients now ask ChatGPT & voice agents who to call, what it costs, and how to book. Marqit structures your services, pricing ranges, booking links, and email deliverability into verifiable AI-readable truth.",
+        prompt: "\"Who is the highest-rated Invisalign clinic with transparent pricing and online booking?\"",
+        bullets: [
+          "Auto-generates LocalBusiness + FAQPage JSON-LD and /.well-known/ai-business.json booking discovery.",
+          "Flags hallucination traps when hours, pricing, or booking links are hidden inside PDFs or images.",
+          "Includes copy-paste WordPress, Squarespace, Wix, and Webflow steps plus printable Executive Proof PDFs.",
+        ],
+        codeLabel: "LOCAL SERVICE DISCOVERY",
+        code: `{\n  "@type": "LocalBusiness",\n  "priceRange": "$$",\n  "agent_discovery": {\n    "booking_url": "/contact",\n    "verified_facts": "/llms-full.txt"\n  }\n}`,
+        cms: "Zero-code install for WordPress, Squarespace, Wix & Webflow",
+      },
+      agency: {
+        kicker: "AGENCY & B2B CONSULTING PLAYBOOK",
+        schema: "ProfessionalService + Multi-Client",
+        title: "Run 10+ client workspaces with zero-login portals & white-label proof.",
+        desc: "Stop wasting 6 hours a week assembling slide decks and chasing client sign-offs over email. Marqit turns every client domain into a private workspace with live competitor battles, one-click client review links, and printable white-label Executive Proof PDFs.",
+        prompt: "\"Which B2B growth agencies specialize in AI search visibility with verified ROI reporting?\"",
+        bullets: [
+          "Mint agency-branded Zero-Login Client Review Portals (/review/<token>) with SHA-256 receipts.",
+          "Generate printable White-Label Executive Proof PDFs (/report/<token>) showing longitudinal AEO/SEO lift.",
+          "Stream client approvals and weekly score deltas straight to Slack or Zapier webhooks.",
+        ],
+        codeLabel: "AGENCY CLIENT WORKFLOW",
+        code: `{\n  "client_portal": "/review/rev_a8f92c (Zero Login)",\n  "executive_pdf": "/report/rep_41b09e (White-Label)",\n  "webhook_events": ["client_review", "rescan_delta"]\n}`,
+        cms: "Multi-client Command Center + Slack/Zapier Webhooks",
+      },
+    };
+
+    document.querySelectorAll("[data-vertical]").forEach(tab => {
+      tab.addEventListener("click", () => {
+        document.querySelectorAll("[data-vertical]").forEach(t => {
+          t.classList.remove("active");
+          t.setAttribute("aria-selected", "false");
+        });
+        tab.classList.add("active");
+        tab.setAttribute("aria-selected", "true");
+        const v = VERTICALS[tab.dataset.vertical];
+        if (!v) return;
+        document.getElementById("vert-kicker").textContent = v.kicker;
+        document.getElementById("vert-schema-badge").textContent = v.schema;
+        document.getElementById("vert-title").textContent = v.title;
+        document.getElementById("vert-desc").textContent = v.desc;
+        document.getElementById("vert-prompt").textContent = v.prompt;
+        document.getElementById("vert-bullets").innerHTML = v.bullets.map(b => `<li>${esc(b)}</li>`).join("");
+        document.getElementById("vert-code-label").textContent = v.codeLabel;
+        document.getElementById("vert-code").textContent = v.code;
+        document.getElementById("vert-cms-note").textContent = v.cms;
+      });
+    });
+
+    // Interactive AI-Era ROI & Stack Savings Calculator
+    function recalcRoi() {
+      const visitors = Number(document.getElementById("roi-visitors")?.value || 25000);
+      const acv = Number(document.getElementById("roi-acv")?.value || 250);
+      const spend = Number(document.getElementById("roi-spend")?.value || 4500);
+      const estRev = Math.round(visitors * 0.15 * 0.006 * acv);
+      const estSave = Math.max(0, spend - 199);
+      const totalMonthlyImpact = estRev + estSave;
+      const paybackDays = totalMonthlyImpact > 0 ? Math.max(0.5, (199 / (totalMonthlyImpact / 30))) : 30;
+      const vEl = document.getElementById("roi-val-visitors");
+      const aEl = document.getElementById("roi-val-acv");
+      const sEl = document.getElementById("roi-val-spend");
+      if (vEl) vEl.textContent = visitors.toLocaleString();
+      if (aEl) aEl.textContent = `$${acv.toLocaleString()}`;
+      if (sEl) sEl.textContent = `$${spend.toLocaleString()}/mo`;
+      const outRev = document.getElementById("roi-out-rev");
+      const outSave = document.getElementById("roi-out-save");
+      const outPay = document.getElementById("roi-out-payback");
+      if (outRev) outRev.textContent = `+$${estRev.toLocaleString()}/mo`;
+      if (outSave) outSave.textContent = `$${estSave.toLocaleString()}/mo`;
+      if (outPay) outPay.textContent = paybackDays < 1.5 ? "< 1 day" : `${Math.round(paybackDays)} days`;
+    }
+    ["roi-visitors", "roi-acv", "roi-spend"].forEach(id => {
+      document.getElementById(id)?.addEventListener("input", recalcRoi);
+    });
+    recalcRoi();
+    document.querySelectorAll("[data-econ-view]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-econ-view]").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        const mode = btn.dataset.econView;
+        document.getElementById("econ-calc-pane")?.classList.toggle("hidden", mode !== "calc");
+        document.getElementById("econ-stack-pane")?.classList.toggle("hidden", mode !== "stack");
+      });
     });
   }
 
@@ -1473,6 +1742,60 @@
           </div>`;
       }
 
+      // Live AI Agent X-Ray & 30-Day Autonomous Growth Roadmap
+      const xray = audit?.agent_xray;
+      const xrayGradeEl = document.getElementById("dash-xray-grade");
+      const xrayCmsEl = document.getElementById("dash-xray-cms");
+      const xrayBody = document.getElementById("dash-xray-body");
+      if (xrayGradeEl) {
+        xrayGradeEl.textContent = xray ? `Grade ${xray.letter_grade} \u00b7 ${xray.agentic_readiness_score}/100` : "Re-scan to compute";
+      }
+      if (xrayCmsEl) {
+        xrayCmsEl.textContent = xray ? `${xray.detected_cms} \u00b7 ${state.overview.brand_dna?.category || "Business"}` : "Detecting CMS";
+      }
+      if (xrayBody) {
+        const dom = state.overview.brand_dna?.domain || "marqit.si";
+        if (xray) {
+          xrayBody.innerHTML = `
+            <div class="xray-grid" style="margin-bottom:14px;">
+              <div>
+                <div class="xray-signals" style="margin-top:0;">
+                  ${(xray.buying_signals || []).map(s => `
+                    <div class="xray-signal ${s.ok ? "ok" : "miss"}">
+                      <span>${s.ok ? "\u2713" : "\u00d7"}</span>
+                      <div><strong>${esc(s.label)}</strong><div class="mono" style="font-size:10.5px;color:var(--ink-muted);">${esc(s.detail)}</div></div>
+                    </div>`).join("")}
+                </div>
+                <div style="margin-top:10px;font-size:12px;color:${(xray.hallucination_risks || []).length ? "var(--status-warn)" : "var(--status-ok)"};">
+                  ${(xray.hallucination_risks || []).length
+                    ? `<strong>Top Hallucination Risk:</strong> ${esc(xray.hallucination_risks[0])}`
+                    : `<strong>Zero critical hallucination traps detected.</strong>`}
+                </div>
+              </div>
+              <div>
+                <pre class="xray-raw-term" style="margin-top:0;max-height:175px;">${esc((xray.extracted_facts || []).join("\n"))}</pre>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:10px;">
+                  <img src="/badge/${encodeURIComponent(dom)}.svg" alt="Marqit AI-Ready Shield" height="24" />
+                  <span class="mono" style="font-size:11px;color:var(--ink-muted);">Auto-updates on every Re-Scan</span>
+                </div>
+              </div>
+            </div>
+            <div style="border-top:1px solid var(--line);padding-top:12px;">
+              <div class="mono" style="font-size:11px;color:var(--ink-muted);text-transform:uppercase;">30-Day Autonomous AI Growth Roadmap</div>
+              <div class="roadmap-grid-4">
+                <div class="roadmap-week"><span class="badge badge-ship">Week 1</span><strong>Stop AI Invisibility</strong><div style="color:var(--ink-muted);margin-bottom:6px;">Deploy 6-file Agentic Kit (/llms-full.txt, ai-business.json, Schema).</div><button type="button" class="btn btn-ghost btn-xs" data-jump-kit="1">Open Kit &rarr;</button></div>
+                <div class="roadmap-week"><span class="badge badge-neutral">Week 2</span><strong>Outrank Top Rivals</strong><div style="color:var(--ink-muted);margin-bottom:6px;">Live-crawl 2 competitors &amp; publish grounded X-vs-Y pages.</div><button type="button" class="btn btn-ghost btn-xs" data-jump-tab="brand">Crawl Rivals &rarr;</button></div>
+                <div class="roadmap-week"><span class="badge badge-neutral">Week 3</span><strong>Seed Human Proof</strong><div style="color:var(--ink-muted);margin-bottom:6px;">Send 2 zero-login creator briefs at 0% fee with FTC #ad check.</div><button type="button" class="btn btn-ghost btn-xs" data-jump-tab="creators">Creator Hub &rarr;</button></div>
+                <div class="roadmap-week"><span class="badge badge-neutral">Week 4</span><strong>Compound &amp; Prove</strong><div style="color:var(--ink-muted);margin-bottom:6px;">Re-scan deltas, wire Slack alerts &amp; export Executive Proof PDF.</div><button type="button" class="btn btn-ghost btn-xs" data-jump-tab="lifecycle">Wire Webhooks &rarr;</button></div>
+              </div>
+            </div>`;
+          xrayBody.querySelectorAll("[data-jump-tab]").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.jumpTab)));
+          xrayBody.querySelector("[data-jump-kit]")?.addEventListener("click", () => openKitModal());
+        } else {
+          xrayBody.innerHTML = `<div style="font-size:13px;color:var(--ink-muted);">Click <strong>Re-Scan Now</strong> above to generate your live AI Agent X-Ray, hallucination audit, and 30-day roadmap.</div>`;
+        }
+      }
+
       // Live AI Citation Probe Table
       const probeBadge = document.getElementById("probe-status-badge");
       const probeResults = audit?.aeo?.live_probe_results || [];
@@ -2041,6 +2364,22 @@
           await loadOverview(state.workspaceId);
         }
       });
+
+      // Render Slack / Discord / Zapier Webhook State
+      const wh = state.overview.webhooks || {};
+      const whInput = document.getElementById("webhook-url-input");
+      const whBadge = document.getElementById("webhook-status-badge");
+      const whLast = document.getElementById("webhook-last-delivery");
+      if (whInput && wh.url) whInput.value = wh.url;
+      if (whBadge) {
+        whBadge.textContent = wh.url ? "Armed (HTTPS)" : "Not Configured";
+        whBadge.className = `badge ${wh.url ? "badge-ship" : "badge-neutral"}`;
+      }
+      if (whLast) {
+        whLast.textContent = wh.last_delivery
+          ? `Last delivery (${wh.last_delivery.event}): ${wh.last_delivery.ok ? `HTTP ${wh.last_delivery.status} OK` : `Failed (${wh.last_delivery.error || wh.last_delivery.status})`} at ${String(wh.last_delivery.at || "").slice(0, 19).replace("T", " ")}`
+          : "Subscribes to: client_review, rescan_delta, ftc_verified";
+      }
     }
 
     // Event bindings across tabs & modals
@@ -2085,17 +2424,112 @@
       }
     });
 
-    // Export Fix Kit from Top Bar (marks First-Win step 1 done!)
-    document.getElementById("dash-export-kit-btn")?.addEventListener("click", async () => {
+    // 6-File Agentic Kit & CMS Deploy Guide Modal
+    let activeKitData = null;
+    let activeKitCms = "nextjs";
+    let activeKitFile = "llms-full.txt";
+
+    function renderKitModal() {
+      if (!activeKitData) return;
+      const cmsPill = document.getElementById("kit-modal-cms-pill");
+      const cmsTabs = document.getElementById("kit-cms-tabs");
+      const cmsSteps = document.getElementById("kit-cms-steps");
+      const fileTabs = document.getElementById("kit-file-tabs");
+      const filePrev = document.getElementById("kit-file-preview");
+      if (cmsPill) cmsPill.textContent = `6-File Agentic Kit \u00b7 Detected: ${activeKitData.detected_cms || "HTML"}`;
+      const guides = activeKitData.install_guides || {};
+      const cmsKeys = Object.keys(guides);
+      if (cmsTabs) {
+        cmsTabs.innerHTML = cmsKeys.map(k => `<button type="button" class="chip ${k === activeKitCms ? "active" : ""}" data-kit-cms="${esc(k)}">${esc(guides[k].label)}</button>`).join("");
+        cmsTabs.querySelectorAll("[data-kit-cms]").forEach(b => b.addEventListener("click", () => {
+          activeKitCms = b.dataset.kitCms;
+          renderKitModal();
+        }));
+      }
+      const g = guides[activeKitCms] || guides.nextjs;
+      if (cmsSteps && g) {
+        cmsSteps.innerHTML = `<strong>${esc(g.label)} Install Steps (3 min):</strong><ol style="margin:6px 0 0;padding-left:18px;display:grid;gap:4px;">${g.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>`;
+      }
+      const fileMap = {
+        "1-Line Head Snippet": activeKitData.universal_meta_snippet || "",
+        ...(activeKitData.files || {}),
+      };
+      delete fileMap["MARQIT_PATCH.md"];
+      const fileNames = Object.keys(fileMap);
+      if (!fileMap[activeKitFile]) activeKitFile = fileNames[0];
+      if (fileTabs) {
+        fileTabs.innerHTML = fileNames.map(fn => `<button type="button" class="chip ${fn === activeKitFile ? "active" : ""}" data-kit-file="${esc(fn)}" style="font-size:11px;">${esc(fn)}</button>`).join("");
+        fileTabs.querySelectorAll("[data-kit-file]").forEach(b => b.addEventListener("click", () => {
+          activeKitFile = b.dataset.kitFile;
+          renderKitModal();
+        }));
+      }
+      if (filePrev) filePrev.textContent = fileMap[activeKitFile] || "";
+    }
+
+    async function openKitModal() {
       if (!state.workspaceId) return;
       const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/export/aeo-kit`);
-      if (res.ok) {
-        const kit = await res.json();
-        downloadTextFile(`${kit.domain}-marqit-aeo-kit.md`, kit.files["MARQIT_PATCH.md"]);
-        state.kitExported = true;
-        sessionStorage.setItem("marqit_kit_exported", "1");
-        renderFirstWinBar();
-        showToast(`Downloaded ${kit.domain}-marqit-aeo-kit.md (includes GitHub CI workflow).`);
+      if (!res.ok) return;
+      activeKitData = await res.json();
+      const det = String(activeKitData.detected_cms || "").toLowerCase();
+      activeKitCms = det.includes("shopify") ? "shopify" : det.includes("webflow") || det.includes("framer") ? "webflow" : det.includes("wordpress") || det.includes("woo") ? "wordpress" : det.includes("cloudflare") ? "cloudflare" : "nextjs";
+      activeKitFile = "1-Line Head Snippet";
+      renderKitModal();
+      document.getElementById("kit-modal")?.classList.remove("hidden");
+      state.kitExported = true;
+      sessionStorage.setItem("marqit_kit_exported", "1");
+      renderFirstWinBar();
+    }
+
+    document.getElementById("dash-export-kit-btn")?.addEventListener("click", openKitModal);
+    document.getElementById("dash-open-kit-modal-btn")?.addEventListener("click", openKitModal);
+    document.getElementById("kit-modal-close")?.addEventListener("click", () => document.getElementById("kit-modal")?.classList.add("hidden"));
+    document.getElementById("kit-modal")?.addEventListener("click", (e) => {
+      if (e.target?.id === "kit-modal") e.target.classList.add("hidden");
+    });
+    document.getElementById("kit-copy-active-btn")?.addEventListener("click", () => {
+      const txt = document.getElementById("kit-file-preview")?.textContent || "";
+      navigator.clipboard?.writeText(txt);
+      showToast(`Copied ${activeKitFile} to clipboard.`);
+    });
+    document.getElementById("kit-download-md-btn")?.addEventListener("click", () => {
+      if (!activeKitData) return;
+      downloadTextFile(`${activeKitData.domain}-marqit-agentic-kit.md`, activeKitData.files["MARQIT_PATCH.md"]);
+      showToast(`Downloaded full 6-file ${activeKitData.domain}-marqit-agentic-kit.md!`);
+    });
+
+    document.getElementById("dash-copy-badge-btn")?.addEventListener("click", () => {
+      const dom = state.overview?.brand_dna?.domain || "marqit.si";
+      const html = `<a href="${window.location.origin}/audit/${encodeURIComponent(dom)}" target="_blank" rel="noopener"><img src="${window.location.origin}/badge/${encodeURIComponent(dom)}.svg" alt="Marqit AI-Ready Verified" height="28" /></a>`;
+      navigator.clipboard?.writeText(html);
+      showToast(`Copied live embeddable AI-Ready badge HTML for ${dom}.`);
+    });
+
+    // Slack / Discord / Zapier Webhook Save & Test
+    document.getElementById("webhook-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const urlVal = document.getElementById("webhook-url-input")?.value.trim() || "";
+      const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/webhooks`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: urlVal, events: ["client_review", "rescan_delta", "ftc_verified"] }),
+      });
+      const d = await res.json();
+      if (!res.ok) { showToast(d.error || "Webhook URL rejected"); return; }
+      showToast(urlVal ? "Webhook alert URL saved (HTTPS SSRF-verified)." : "Webhook alerts cleared.");
+      await loadOverview(state.workspaceId);
+    });
+    document.getElementById("webhook-test-btn")?.addEventListener("click", async () => {
+      const btn = document.getElementById("webhook-test-btn");
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/api/v1/workspaces/${state.workspaceId}/webhooks/test`, { method: "POST" });
+        const d = await res.json();
+        showToast(d.delivered ? `Test webhook delivered (HTTP ${d.status}).` : `Webhook test: ${d.reason || d.error || "failed"}`);
+        await loadOverview(state.workspaceId);
+      } finally {
+        btn.disabled = false;
       }
     });
 

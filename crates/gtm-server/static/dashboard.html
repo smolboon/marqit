@@ -140,6 +140,20 @@
         <div id="audit-history-view"></div>
       </div>
 
+      <!-- LIVE AI AGENT X-RAY, VERIFIED BADGE & 30-DAY GROWTH ROADMAP -->
+      <div class="card-box" style="margin-bottom:18px;">
+        <div class="cell-kicker">
+          <span>AI Agent X-Ray &middot; What AI Actually Reads Without JavaScript</span>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <span id="dash-xray-grade" class="badge badge-ship">Grade --</span>
+            <span id="dash-xray-cms" class="badge badge-neutral">CMS --</span>
+            <button type="button" id="dash-copy-badge-btn" class="btn btn-ghost btn-xs">Copy Live Verified Badge</button>
+            <button type="button" id="dash-open-kit-modal-btn" class="btn btn-dark btn-xs">6-File Agent Kit &amp; CMS Steps</button>
+          </div>
+        </div>
+        <div id="dash-xray-body"></div>
+      </div>
+
       <!-- LIVE BYOK AI CITATION PROBE RUNNER -->
       <div class="card-box" style="margin-bottom:18px;">
         <div class="cell-kicker">
@@ -348,6 +362,23 @@
             <div id="policy-controls"></div>
           </div>
 
+          <div class="card-box" style="margin-bottom:16px;">
+            <div class="cell-kicker">
+              <span>Slack, Discord &amp; Zapier Webhook Alerts</span>
+              <span id="webhook-status-badge" class="badge badge-neutral">Not Configured</span>
+            </div>
+            <p style="font-size:12.5px;color:var(--ink-muted);margin:0 0 10px;">
+              Stream Client Portal approvals, FTC <code>#ad</code> verifications, and weekly AEO score deltas directly into Slack, Discord, Make, or Zapier (SSRF-guarded HTTPS only).
+            </p>
+            <form id="webhook-form" style="display:flex;gap:8px;flex-wrap:wrap;">
+              <label for="webhook-url-input" class="sr-only">Webhook HTTPS URL</label>
+              <input id="webhook-url-input" class="dash-input" type="url" placeholder="https://hooks.slack.com/services/..." style="flex:1;min-width:200px;" />
+              <button type="submit" class="btn btn-dark btn-sm">Save</button>
+              <button type="button" id="webhook-test-btn" class="btn btn-ghost btn-sm">Send Test</button>
+            </form>
+            <div id="webhook-last-delivery" class="mono" style="font-size:11px;color:var(--ink-muted);margin-top:8px;"></div>
+          </div>
+
           <div class="card-box card-box-dark">
             <div class="cell-kicker" style="color:var(--ink-inverse-muted);">
               <span>Live Embedded MCP Server (POST /mcp)</span>
@@ -363,6 +394,27 @@
       </div>
     </section>
   </main>
+
+  <!-- 6-FILE AGENTIC WEB READINESS KIT & ZERO-CODE CMS DEPLOY MODAL -->
+  <div id="kit-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="kit-modal-title">
+    <div class="modal-card" style="width:min(760px, 100%);max-height:88vh;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:start;gap:12px;margin-bottom:12px;">
+        <div>
+          <span id="kit-modal-cms-pill" class="badge badge-ship" style="margin-bottom:6px;">6-File Agentic Web Kit &middot; Auto-Detected CMS</span>
+          <h3 id="kit-modal-title" style="font-size:21px;">Ship Your AI Readiness Kit in 3 Minutes</h3>
+        </div>
+        <button type="button" id="kit-modal-close" class="btn btn-ghost btn-sm">Close</button>
+      </div>
+      <div id="kit-cms-tabs" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;"></div>
+      <div id="kit-cms-steps" style="padding:12px 14px;border-radius:12px;background:var(--bg-canvas);border:1px solid var(--line);margin-bottom:14px;font-size:13px;"></div>
+      <div id="kit-file-tabs" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;"></div>
+      <pre id="kit-file-preview" class="code-diff" style="max-height:220px;margin:0 0 14px;font-size:11.5px;"></pre>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <button type="button" id="kit-copy-active-btn" class="btn btn-ghost btn-sm">Copy Active File</button>
+        <button type="button" id="kit-download-md-btn" class="btn btn-dark btn-sm">Download Full MARQIT_PATCH.md &darr;</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ZERO-LOGIN CLIENT REVIEW & EXECUTIVE PROOF MODAL -->
   <div id="review-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="review-modal-title">
