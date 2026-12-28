@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400..600&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400..600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 :root {
   /* Warm Editorial Telemetry Design System */
@@ -127,6 +127,229 @@ code, pre, .mono { font-family: var(--font-mono); }
   font-weight: 600;
 }
 .launch-link:hover { color: #7af0bb; }
+
+/* ==================== KINDRED DOT-MATRIX HERO (MARQIT) ==================== */
+.kindred-hero {
+  position: relative;
+  height: 100vh;
+  min-height: 660px;
+  max-height: 1040px;
+  background: #F7F7F5;
+  color: #111111;
+  font-family: "Inter", system-ui, -apple-system, sans-serif;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+}
+#dots {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.kindred-nav {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(18px, 2.6vw, 40px);
+  padding: 34px 20px 0;
+  font-size: 13.5px;
+}
+.kindred-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 15.5px;
+  letter-spacing: -0.015em;
+  color: #111111;
+  margin-right: 10px;
+}
+.kindred-brand svg {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+.kindred-nav > a:not(.kindred-brand):not(.kindred-signin) {
+  color: #3A3A3A;
+  text-decoration: none;
+  font-weight: 400;
+  transition: color 200ms ease;
+}
+.kindred-nav > a:not(.kindred-brand):not(.kindred-signin):hover {
+  color: #000000;
+}
+.kindred-signin {
+  background: #111111;
+  color: #FFFFFF !important;
+  padding: 10px 21px;
+  border-radius: 999px;
+  font-weight: 500;
+  margin-left: 10px;
+  transition: transform 250ms ease, background 200ms ease;
+}
+.kindred-signin:hover {
+  transform: translateY(-1px);
+  background: #232323;
+}
+.kindred-mobile-btn {
+  display: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 1px solid rgba(17, 17, 17, 0.14);
+  background: rgba(255, 255, 255, 0.85);
+  color: #111111;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.kindred-mobile-drawer {
+  position: relative;
+  z-index: 5;
+  margin: 12px 18px 0;
+  padding: 14px 18px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(17, 17, 17, 0.10);
+  box-shadow: 0 16px 36px -14px rgba(0, 0, 0, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.kindred-mobile-drawer a {
+  padding: 7px 2px;
+  font-size: 14.5px;
+  font-weight: 500;
+  color: #111111;
+  border-bottom: 1px solid rgba(17, 17, 17, 0.06);
+}
+.kindred-mobile-drawer a:last-child { border-bottom: none; }
+
+.kindred-copy {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: 24.5%;
+  transform: translateX(-50%);
+  text-align: center;
+  width: min(92vw, 760px);
+}
+.kindred-copy h1 {
+  font-family: "Inter", system-ui, -apple-system, sans-serif;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1.04;
+  font-size: clamp(36px, 3.75vw, 68px);
+  color: #111111;
+  margin: 0;
+}
+.kindred-copy h1 .g {
+  color: #9A9A9A;
+  display: block;
+}
+.kindred-copy p {
+  margin: 20px auto 0;
+  max-width: 390px;
+  color: #7B7B7B;
+  font-size: clamp(13px, 1.02vw, 15.5px);
+  line-height: 1.44;
+  text-wrap: balance;
+}
+.kindred-cta {
+  position: relative;
+  display: inline-block;
+  margin-top: clamp(32px, 3.6vw, 50px);
+}
+.kindred-cta::before {
+  content: "";
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  bottom: -6px;
+  height: 16px;
+  border-radius: 50%;
+  background: linear-gradient(90deg, #ffcf5a, #7dffa8, #5ad7ff, #9b7bff, #ff6fd8, #ffb36b);
+  filter: blur(9px);
+  opacity: 0.85;
+  transition: opacity 300ms ease, filter 300ms ease, bottom 300ms ease;
+}
+.kindred-cta a {
+  position: relative;
+  display: block;
+  background: #111111;
+  color: #FFFFFF;
+  text-decoration: none;
+  font-size: 13.5px;
+  font-weight: 500;
+  padding: 11px 22px;
+  border-radius: 999px;
+  transition: transform 300ms ease;
+}
+.kindred-cta:hover::before {
+  opacity: 1;
+  filter: blur(12px);
+  bottom: -9px;
+}
+.kindred-cta:hover a {
+  transform: translateY(-1px);
+}
+.kindred-logos {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  right: 0;
+  bottom: clamp(26px, 6vh, 62px);
+  display: flex;
+  justify-content: center;
+  gap: clamp(22px, 4.4vw, 62px);
+  color: #8D8D8D;
+  font-size: clamp(13.5px, 1.14vw, 16.5px);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  flex-wrap: wrap;
+  padding: 0 18px;
+}
+.kindred-logos span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.kindred-logos svg {
+  width: 17px;
+  height: 17px;
+  fill: currentColor;
+}
+
+/* Sticky nav shown smoothly after scrolling past the full-bleed Kindred hero */
+.nav-post-hero {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  transform: translateY(-110%);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 240ms var(--ease), opacity 240ms var(--ease);
+}
+.nav-post-hero.revealed {
+  transform: translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (max-width: 760px) {
+  .kindred-nav > a:not(.kindred-brand):not(.kindred-signin) { display: none; }
+  .kindred-nav { justify-content: space-between; padding: 20px 18px 0; gap: 10px; }
+  .kindred-nav-right { display: flex; align-items: center; gap: 8px; }
+  .kindred-signin { margin-left: 0; padding: 8px 15px; font-size: 13px; }
+  .kindred-mobile-btn { display: inline-flex; }
+  .kindred-copy { top: 20%; }
+  .kindred-logos { gap: 12px 20px; font-size: 12.5px; bottom: 22px; }
+}
 
 /* Sticky frosted glass navbar */
 .nav {

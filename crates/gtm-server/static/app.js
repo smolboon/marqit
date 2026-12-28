@@ -42,16 +42,216 @@
     return `<span class="badge badge-neutral">PENDING</span>`;
   }
 
-  // Sticky navbar elevation on scroll
+  // Sticky navbar elevation + post-hero reveal on landing page
   const navEl = document.getElementById("site-nav");
   if (navEl) {
-    const onScroll = () => navEl.classList.toggle("scrolled", window.scrollY > 10);
+    const heroTop = document.getElementById("hero-top");
+    const onScroll = () => {
+      navEl.classList.toggle("scrolled", window.scrollY > 10);
+      if (heroTop && navEl.classList.contains("nav-post-hero")) {
+        const threshold = Math.max(420, heroTop.offsetHeight - 120);
+        navEl.classList.toggle("revealed", window.scrollY > threshold);
+      }
+    };
     window.addEventListener("scroll", onScroll, { passive: true });
     onScroll();
   }
 
   // ==================== LANDING PAGE ====================
   if (page === "landing") {
+    // Kindred LED-Halftone Dot-Matrix Hero Canvas
+    const dotsCanvas = document.getElementById("dots");
+    if (dotsCanvas) {
+      (() => {
+        const SHEET = "/static/hands-sheet.webp";
+        const SRC = {
+          LA: [0, 0.06, 0.47, 0.40],
+          RA: [0.53, 0.06, 0.47, 0.40],
+          LB: [0, 0.55, 0.47, 0.40],
+          RB: [0.53, 0.55, 0.47, 0.40],
+        };
+        const LOOP = 20;
+        const LEVELS = [0, 0.26, 0.52, 0.78, 1];
+        const ctx = dotsCanvas.getContext("2d");
+        const fA = document.createElement("canvas");
+        const fB = document.createElement("canvas");
+        const cA = fA.getContext("2d", { willReadFrequently: true });
+        const cB = fB.getContext("2d", { willReadFrequently: true });
+        const tiles = {};
+        let W = 0, H = 0, DPR = 1, step = 6, rowStep = 12, cols = 1, rows = 1, seeds = new Float32Array(1);
+        let heroVisible = true;
+        let ready = false;
+        const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+        const hash = (a, b) => {
+          const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+          return s - Math.floor(s);
+        };
+        const sm = (a, b, x) => {
+          x = Math.min(1, Math.max(0, (x - a) / (b - a)));
+          return x * x * (3 - 2 * x);
+        };
+        const mixAt = (t, on, off, dur) => sm(on, on + dur, t) * (1 - sm(off, off + dur, t));
+
+        function resize() {
+          DPR = Math.min(2, window.devicePixelRatio || 1);
+          W = dotsCanvas.clientWidth || window.innerWidth;
+          H = dotsCanvas.clientHeight || window.innerHeight;
+          dotsCanvas.width = Math.max(1, Math.round(W * DPR));
+          dotsCanvas.height = Math.max(1, Math.round(H * DPR));
+          step = Math.max(5, W / 205);
+          rowStep = step * 2.05;
+          cols = Math.max(1, Math.ceil(W / step));
+          rows = Math.max(1, Math.ceil(H / rowStep));
+          fA.width = fB.width = cols;
+          fA.height = fB.height = rows;
+          seeds = new Float32Array(cols * rows);
+          for (let j = 0; j < rows; j++) {
+            for (let i = 0; i < cols; i++) {
+              seeds[j * cols + i] = 0.55 * hash(i, j) + 0.45 * hash(j * 3.1, 7.7);
+            }
+          }
+          if (ready && reducedMotion) render(0.6);
+        }
+
+        function layout() {
+          const portrait = H > W;
+          const hw = portrait ? W * 0.66 : W * 0.53;
+          const hh = hw * (0.40 * 1520) / (0.47 * 2688);
+          const cy = portrait ? H * 0.66 : H * 0.54;
+          return { hw, hh, cy };
+        }
+
+        function drawHand(c, key, side, t, L) {
+          const img = tiles[key];
+          if (!img) return;
+          const ph = side ? Math.PI : 0;
+          const a = (2 * Math.PI * t) / LOOP;
+          const reach = (0.035 * Math.sin(a + ph) + 0.012 * Math.sin(2 * a + 1.3 + ph)) * W;
+          const sc = 1 + 0.07 * Math.sin(a + 0.9 + ph);
+          const rot = (side ? -1 : 1) * 0.045 * Math.sin(a + 2.1 + ph);
+          const x = side ? W - L.hw + W * 0.045 - reach : reach - W * 0.045;
+          c.save();
+          c.scale(cols / W, rows / H);
+          c.translate(side ? W : 0, L.cy);
+          c.rotate(rot);
+          c.scale(sc, sc);
+          c.translate(-(side ? W : 0), -L.cy);
+          c.drawImage(img, x, L.cy - L.hh / 2, L.hw, L.hh);
+          c.restore();
+        }
+
+        function render(t) {
+          if (!ready) return;
+          t = ((t % LOOP) + LOOP) % LOOP;
+          const L = layout();
+          for (const [c, l, r] of [[cA, "LA", "RA"], [cB, "LB", "RB"]]) {
+            c.fillStyle = "#fff";
+            c.fillRect(0, 0, cols, rows);
+            c.imageSmoothingQuality = "high";
+            drawHand(c, l, 0, t, L);
+            drawHand(c, r, 1, t, L);
+          }
+          const dA = cA.getImageData(0, 0, cols, rows).data;
+          const dB = cB.getImageData(0, 0, cols, rows).data;
+          const mL = mixAt(t, 6.2, 14.6, 1.6);
+          const mR = mixAt(t, 2.4, 10.4, 1.6);
+
+          ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+          ctx.clearRect(0, 0, W, H);
+          ctx.fillStyle = "#0d0d0d";
+          const R = step * 0.46;
+          const tick = Math.floor(t * 7);
+          const portrait = H > W;
+
+          for (let j = 0; j < rows; j++) {
+            const g = hash(j, tick);
+            const shift = g > 0.965 ? Math.round((hash(tick, j) - 0.5) * 8) : 0;
+            const y = (j + 0.5) * rowStep;
+            for (let i = 0; i < cols; i++) {
+              const si = Math.min(cols - 1, Math.max(0, i - shift));
+              const k = j * cols + si;
+              const p = k * 4;
+              const m = i < cols / 2 ? mL : mR;
+              const s = seeds[k];
+              const useB = s < m;
+              const lum = (useB ? dB[p] : dA[p]) / 255;
+              let v = Math.min(1, Math.max(0, (1 - lum - 0.16) / 0.42));
+              const edge = Math.abs(s - m);
+              if (m > 0.001 && m < 0.999 && edge < 0.12) {
+                v *= (edge / 0.12) * (hash(i + tick, j) > 0.4 ? 1 : 0.3);
+              }
+              v *= 0.86 + 0.14 * Math.sin(t * 3.2 + s * 40);
+              const cx = Math.abs((i + 0.5) / cols - 0.5);
+              v *= sm(0.035, 0.11, cx);
+              const ex = cx / (portrait ? 0.44 : 0.2);
+              const ey = (((j + 0.5) * rowStep) / H - (portrait ? 0.33 : 0.385)) / 0.085;
+              v *= sm(0.85, 1.25, Math.hypot(ex, ey));
+              let q = 0;
+              for (let n = LEVELS.length - 1; n >= 0; n--) {
+                if (v >= LEVELS[n] - 0.13) { q = LEVELS[n]; break; }
+              }
+              if (q <= 0) continue;
+              const r = R * (q < 0.3 ? 0.38 : q);
+              ctx.beginPath();
+              ctx.arc((i + 0.5) * step, y, r, 0, 6.2832);
+              ctx.fill();
+            }
+          }
+        }
+
+        const img = new Image();
+        img.onload = () => {
+          for (const k in SRC) {
+            const [x, y, w, h] = SRC[k];
+            const sw = img.width * w;
+            const shh = img.height * h;
+            const c = document.createElement("canvas");
+            c.width = 420;
+            c.height = Math.round((420 * shh) / sw);
+            const g = c.getContext("2d");
+            g.imageSmoothingQuality = "high";
+            g.drawImage(img, img.width * x, img.height * y, sw, shh, 0, 0, c.width, c.height);
+            tiles[k] = c;
+          }
+          ready = true;
+          render(0.6);
+        };
+        img.src = SHEET;
+
+        resize();
+        window.addEventListener("resize", resize);
+        if ("IntersectionObserver" in window) {
+          const heroObs = new IntersectionObserver((entries) => {
+            heroVisible = entries[0]?.isIntersecting ?? true;
+          }, { threshold: 0.01 });
+          heroObs.observe(dotsCanvas);
+        }
+        const t0 = performance.now();
+        window.__render = render;
+        if (!reducedMotion) {
+          (function loop(now) {
+            if (heroVisible) render((now - t0) / 1000);
+            requestAnimationFrame(loop);
+          })(t0);
+        }
+      })();
+    }
+
+    // Hero mobile drawer toggle
+    const heroMobBtn = document.getElementById("hero-mobile-btn");
+    const heroMobDrawer = document.getElementById("hero-mobile-drawer");
+    heroMobBtn?.addEventListener("click", () => {
+      const open = heroMobDrawer.classList.toggle("hidden") === false;
+      heroMobBtn.setAttribute("aria-expanded", String(open));
+    });
+    heroMobDrawer?.querySelectorAll("a").forEach(a => {
+      a.addEventListener("click", () => {
+        heroMobDrawer.classList.add("hidden");
+        heroMobBtn?.setAttribute("aria-expanded", "false");
+      });
+    });
+
     // Scroll-reveal micro-animation
     const rvNodes = document.querySelectorAll(".rv");
     if ("IntersectionObserver" in window && rvNodes.length) {

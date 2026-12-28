@@ -27,6 +27,7 @@ const LANDING_HTML: &str = include_str!("../static/landing.html");
 const DASHBOARD_HTML: &str = include_str!("../static/dashboard.html");
 const STYLES_CSS: &str = include_str!("../static/styles.css");
 const APP_JS: &str = include_str!("../static/app.js");
+const HANDS_SHEET_WEBP: &[u8] = include_bytes!("../static/hands-sheet.webp");
 
 #[derive(Clone)]
 pub struct AppState {
@@ -85,6 +86,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/dashboard", get(dashboard_page))
         .route("/static/styles.css", get(styles_css))
         .route("/static/app.js", get(app_js))
+        .route("/static/hands-sheet.webp", get(hands_sheet_webp))
         // Self-Dogfooded AEO / SEO Machine-Readable Endpoints
         .route("/llms.txt", get(llms_txt))
         .route("/robots.txt", get(robots_txt))
@@ -144,6 +146,17 @@ async fn app_js() -> Response {
             (header::CACHE_CONTROL, "public, max-age=300"),
         ],
         APP_JS,
+    )
+        .into_response()
+}
+
+async fn hands_sheet_webp() -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, "image/webp"),
+            (header::CACHE_CONTROL, "public, max-age=86400"),
+        ],
+        HANDS_SHEET_WEBP,
     )
         .into_response()
 }
