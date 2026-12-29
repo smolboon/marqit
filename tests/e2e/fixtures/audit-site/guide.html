@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Technical AEO Guide | Implementing llms.txt &amp; Schema</title>
+  <meta name="description" content="Step-by-step technical guide to configuring robots.txt AI crawler rules, llms.txt manifests, RSS feeds, and JSON-LD structured data.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://fixture-brand.example.test/guide">
+  <link rel="alternate" type="application/rss+xml" title="FixtureBrand Feed" href="/feed.xml">
+  <meta property="og:title" content="Technical AEO Guide | Implementing llms.txt &amp; Schema">
+  <meta property="og:description" content="Step-by-step technical guide to configuring robots.txt AI crawler rules, llms.txt manifests, RSS feeds, and JSON-LD structured data.">
+  <meta property="og:image" content="https://fixture-brand.example.test/chart.svg">
+  <meta property="og:url" content="https://fixture-brand.example.test/guide">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Article",
+        "headline": "Implementing Technical AEO: robots.txt, llms.txt, and Structured Data",
+        "author": { "@type": "Organization", "name": "FixtureBrand" },
+        "datePublished": "2026-12-01",
+        "dateModified": "2026-12-20"
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Which AI search bots should robots.txt allow?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Allow OAI-SearchBot, PerplexityBot, Claude-SearchBot, ChatGPT-User, Claude-User, Perplexity-User, Googlebot, and Bingbot so real-time answer engines can index and cite your documentation."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header>
+    <nav aria-label="Primary navigation">
+      <a href="/">Home</a>
+      <a href="/product">Product</a>
+      <a href="/guide">AEO Guide</a>
+      <a href="/about">About</a>
+      <a href="/pricing">Pricing</a>
+      <a href="/blog">Blog</a>
+      <a href="/customers">Customers</a>
+    </nav>
+  </header>
+  <main>
+    <h1>Technical AEO Implementation Guide for Modern Web Codebases</h1>
+    <p>Preparing a documentation site or SaaS marketing property for AI answer engines requires clean server-rendered HTML, explicit crawler permissions, machine-readable index files, and verifiable schema markup. This guide walks through the exact sixteen foundational requirements evaluated by the FixtureBrand 142-point audit specification.</p>
+    <button type="button">Start free</button>
+
+    <h2>How should teams configure robots.txt and llms.txt?</h2>
+    <p>Start by verifying that your root robots.txt does not accidentally block search-retrieval user agents such as OAI-SearchBot, PerplexityBot, Claude-SearchBot, ChatGPT-User, Claude-User, and Perplexity-User. Many organizations intentionally separate model training crawlers from live search retrieval bots, ensuring customer-facing answers remain accurate and current without exposing gated content.</p>
+
+    <h3>Publishing Dual llms.txt and RSS Discovery Manifests</h3>
+    <p>Serve a concise Markdown directory at both /llms.txt and /.well-known/llms.txt beginning with a primary H1 heading, a short summary blockquote, and direct canonical links to your product, guide, pricing, and customer pages. Pair this index with a valid RSS 2.0 or Atom feed linked via rel="alternate" in every HTML document head and an updated sitemap.xml carrying accurate lastmod timestamps.</p>
+    <figure>
+      <img src="/chart.svg" alt="FixtureBrand AI citation benchmark across 1,240 B2B SaaS sites" width="680" height="360">
+      <figcaption>Impact of structured HTML, FAQ schema, and llms.txt adoption on AI citation frequency.</figcaption>
+    </figure>
+
+    <h2>Maintaining Clean Heading Hierarchy and Text Depth</h2>
+    <p>Each rendered page should contain at least 250 words of visible server-rendered body text, a single H1 title, sequential H2 and H3 subheadings without skipped levels, five or more internal links, descriptive alt attributes on at least 80% of images, and zero restrictive nosnippet or noai meta tags. Include concise 40-to-60-word direct answer blocks directly beneath key question headings, validate every JSON-LD graph against Schema.org types such as Organization, Article, and FAQPage, and verify all external statistics prior to publication. Questions? Email <a href="mailto:hello@fixture-brand.example.test">hello@fixture-brand.example.test</a> or connect via <a href="https://github.com/fixture-brand">GitHub</a> and <a href="https://x.com/fixturebrand">X</a>.</p>
+  </main>
+  <footer>
+    <a href="/">Home</a>
+    <a href="/product">Product</a>
+    <a href="/llms.txt">LLMs Index</a>
+    <a href="/feed.xml">RSS Feed</a>
+    <a href="mailto:hello@fixture-brand.example.test">hello@fixture-brand.example.test</a>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,5 @@
+keyword,volume,kd,intent,priority,cluster,is_pillar,ai_overview_present,source,notes
+best enterprise aeo software,1200,35,commercial,target,aeo_audit,true,true,ahrefs,"Invalid 4-word keyword"
+AEO Audit,1900,24,commercial,target,aeo_audit,false,true,ahrefs,"Invalid uppercase keyword"
+zero volume term,0,12,informational,easy_win,aeo_audit,false,false,semrush,"Invalid volume=0 row"
+orphan keyword,320,150,navigational,target,orphan_cluster,false,false,autocomplete,"Invalid kd>100 intent and missing pillar"

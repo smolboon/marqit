@@ -1,0 +1,11 @@
+keyword,volume,kd,intent,priority,cluster,is_pillar,ai_overview_present,source,notes
+aeo audit,1900,24,commercial,target,aeo_audit,true,true,ahrefs,"Pillar for AEO audit plan pages"
+robots txt checker,1400,12,informational,easy_win,aeo_audit,false,true,autocomplete,"Supporting technical crawl keyword"
+llms txt generator,880,10,transactional,easy_win,aeo_audit,false,false,serpapi,"Supporting llms.txt tooling keyword"
+schema markup audit,1100,28,research,target,aeo_audit,false,true,semrush,"Supporting JSON-LD audit keyword"
+ai search visibility,2400,42,commercial,target,ai_visibility,true,true,ahrefs,"Pillar for AI visibility cluster"
+chatgpt brand tracking,720,15,commercial,easy_win,ai_visibility,false,false,paa,"Supporting ChatGPT tracking keyword"
+perplexity optimization,590,14,informational,easy_win,ai_visibility,false,true,reddit,"Supporting Perplexity optimization keyword"
+ai crawler access,460,11,informational,easy_win,ai_visibility,false,false,autocomplete,"Supporting bot matrix keyword"
+geo content strategy,1600,34,research,content,geo_content,true,true,semrush,"Pillar for GEO content cluster"
+json ld generator,1300,18,transactional,target,geo_content,false,false,ahrefs,"Supporting Dataset schema keyword"

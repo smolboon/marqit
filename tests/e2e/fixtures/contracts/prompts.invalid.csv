@@ -1,0 +1,5 @@
+prompt,tier,citability,competition,priority,query_type,cluster,target_engines,brand_mention_mechanism,notes
+best aeo tool,awareness,high,low,easy_win,recommendation,aeo_audit,bing_chat|chatgpt,"builds awareness","Too short invalid tier invalid engine vague mechanism and <20 rows"
+How do teams test AEO scoring on local sites?,solve,medium,low,target,how_to,aeo_audit,chatgpt,"Cited for local scoring harness","Row 2 of insufficient count"
+What is a schema markup audit for SaaS?,learn,high,low,easy_win,definition,aeo_audit,perplexity,"Quoted in technical schema guide","Row 3 of insufficient count"
+How does FixtureBrand measure AI citation frequency?,buy,high,none,easy_win,evaluation,ai_visibility,claude,"Referenced for citation telemetry","Row 4 of insufficient count"

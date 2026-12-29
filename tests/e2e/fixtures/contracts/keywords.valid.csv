@@ -1,0 +1,13 @@
+keyword,volume,kd,intent,priority,cluster,is_pillar,ai_overview_present,source,notes
+aeo audit,1900,24,commercial,target,aeo_audit,true,true,ahrefs,"Core pillar keyword for AEO auditing platform"
+robots txt checker,1400,12,informational,easy_win,aeo_audit,false,true,autocomplete,"Technical crawler configuration check"
+llms txt generator,880,10,transactional,easy_win,aeo_audit,false,false,serpapi,"Direct tool intent for llms.txt creation"
+schema markup audit,1100,28,research,target,aeo_audit,false,true,semrush,"Structured data validation query"
+ai search visibility,2400,42,commercial,target,ai_visibility,true,true,ahrefs,"Pillar term for AI search brand visibility"
+chatgpt brand tracking,720,15,commercial,easy_win,ai_visibility,false,false,paa,"Tracks brand citations inside ChatGPT answers"
+perplexity optimization,590,14,informational,easy_win,ai_visibility,false,true,reddit,"Optimizing technical docs for Perplexity retrieval"
+ai crawler access,460,11,informational,easy_win,ai_visibility,false,false,autocomplete,"Managing GPTBot and ClaudeBot permissions"
+geo content strategy,1600,34,research,content,geo_content,true,true,semrush,"Pillar keyword for GEO content planning"
+json ld generator,1300,18,transactional,target,geo_content,false,false,ahrefs,"Generates Dataset and FAQPage schema"
+answer engine optimization,3200,58,informational,hard,geo_content,false,true,serpapi,"High difficulty broad category term"
+ai citation tracking,410,13,research,content,ai_visibility,false,false,manual,"Measures answer-engine citation frequency"

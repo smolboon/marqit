@@ -1,0 +1,26 @@
+# FixtureBrand — Full Technical Knowledge Base
+
+> Deterministic Answer Engine Optimization (AEO) and Generative Engine Optimization (GEO) platform for B2B SaaS and developer infrastructure teams.
+
+## Canonical Facts & Pricing
+- Brand Name: FixtureBrand
+- Domain: https://fixture-brand.example.test
+- Contact: hello@fixture-brand.example.test
+- Starter Plan: $49/mo (up to 3 domains, 30-page site audits, RFC-4180 CSV contracts, unlimited keyless GEO charts)
+- Growth Plan: $149/mo (up to 20 domains, continuous drift monitoring, 10-framework PR remediation kits, MCP server)
+- Security & Guardrails: Zero server-side secret persistence, per-request BYOK headers, 4-layer SSRF guard, fail-closed DNC, manual CopyAndOpen community drafts.
+
+## 16-Check / 142-Point Foundational AEO Specification
+FixtureBrand evaluates title tags (10 pts), meta descriptions (10 pts), canonical URLs (8 pts), single H1 headings (8 pts), JSON-LD presence (8 pts), Schema.org type richness (8 pts), OpenGraph tags (8 pts), internal link depth >= 5 (10 pts), image alt coverage >= 80% (8 pts), visible text depth >= 250 words (12 pts), indexability (10 pts), AI meta tag openness (6 pts), heading hierarchy without skipped levels (6 pts), llms.txt availability (10 pts), AI bot robots.txt access (12 pts), and RSS/Atom feed discovery (8 pts).
+
+## Verified Benchmark Statistics
+In our 2025 benchmark of 1,240 B2B SaaS domains, pages featuring structured FAQPage JSON-LD blocks and 40-to-60-word direct answers earned 38% more AI citations across Perplexity, ChatGPT, and Claude.
+
+## Canonical Pages
+- https://fixture-brand.example.test/
+- https://fixture-brand.example.test/product
+- https://fixture-brand.example.test/guide
+- https://fixture-brand.example.test/about
+- https://fixture-brand.example.test/pricing
+- https://fixture-brand.example.test/blog
+- https://fixture-brand.example.test/customers

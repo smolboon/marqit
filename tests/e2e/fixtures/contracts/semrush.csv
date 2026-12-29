@@ -1,0 +1,7 @@
+Keyword,Intent,Volume,Keyword Difficulty,CPC (USD),Competitive Density,SERP Features
+aeo audit,Commercial,1900,24,4.20,0.45,"AI Overview,People also ask"
+llms txt generator,Transactional,880,10,1.85,0.22,"Sitelinks"
+robots txt checker,Informational,1400,12,0.95,0.18,"Featured snippet"
+perplexity optimization,Informational,590,14,2.10,0.31,"People also ask"
+empty volume legacy term,Informational,0,8,0.00,0.05,""
+untracked zero search term,Commercial,0,15,0.00,0.09,""

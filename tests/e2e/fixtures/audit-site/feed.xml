@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>FixtureBrand Engineering &amp; AEO Research Feed</title>
+    <link>https://fixture-brand.example.test/</link>
+    <description>Empirical AI search citation research, technical AEO guides, and release notes from FixtureBrand.</description>
+    <language>en-us</language>
+    <lastBuildDate>Sun, 20 Dec 2026 12:00:00 GMT</lastBuildDate>
+    <item>
+      <title>2026 AI Citation Benchmark Across 1,240 B2B SaaS Domains</title>
+      <link>https://fixture-brand.example.test/blog</link>
+      <pubDate>Tue, 15 Dec 2026 10:00:00 GMT</pubDate>
+      <description>Structured FAQ blocks and direct 40-60 word answers drove 38% higher AI citation share.</description>
+    </item>
+    <item>
+      <title>Technical AEO Implementation Guide: robots.txt and llms.txt</title>
+      <link>https://fixture-brand.example.test/guide</link>
+      <pubDate>Tue, 01 Dec 2026 10:00:00 GMT</pubDate>
+      <description>How to configure 14-bot crawler access, dual llms.txt manifests, and clean heading hierarchies.</description>
+    </item>
+    <item>
+      <title>How CloudTelemetry Eliminated Broken Citations in Production Docs</title>
+      <link>https://fixture-brand.example.test/customers</link>
+      <pubDate>Fri, 20 Nov 2026 10:00:00 GMT</pubDate>
+      <description>Automating 100% external URL resolution and Brand DNA verification in pre-publish CI checks.</description>
+    </item>
+  </channel>
+</rss>

@@ -1,0 +1,12 @@
+# FixtureBrand
+
+> Deterministic Answer Engine Optimization (AEO) auditing, strict CSV content contracts, pre-publish claim verification, and accessible GEO chart generation for B2B SaaS engineering teams.
+
+## Core Documentation
+- [Home](https://fixture-brand.example.test/): Platform overview and 16-check AEO benchmark summary.
+- [Product Architecture](https://fixture-brand.example.test/product): Full-stack crawler, CSV validators, and PR remediation modules.
+- [Technical AEO Guide](https://fixture-brand.example.test/guide): Implementing robots.txt, llms.txt, RSS feeds, and JSON-LD.
+- [Pricing](https://fixture-brand.example.test/pricing): Transparent Starter ($49/mo) and Growth ($149/mo) plans with zero-markup BYOK.
+- [About & Methodology](https://fixture-brand.example.test/about): Engineering principles, honest scoring, and security architecture.
+- [Blog & Benchmarks](https://fixture-brand.example.test/blog): Empirical citation studies across 1,240 SaaS domains.
+- [Customer Case Studies](https://fixture-brand.example.test/customers): Production deployment outcomes and editorial QA workflows.
