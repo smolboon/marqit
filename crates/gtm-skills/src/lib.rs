@@ -1,16 +1,163 @@
 pub mod catalog;
+pub mod content_writer;
 pub mod gates;
+pub mod geo_charts;
+pub mod offsite;
 
 pub use catalog::{AutopilotTier, SKILL_CATALOG, SkillCategory, SkillDefinition, find_skill};
-pub use gates::{GateEvaluation, evaluate_artifact};
+pub use content_writer::{
+    ChecklistItem, PreWritingResearchStep, SeoGeoArticleOutput, SeoGeoFrontmatter,
+    SeoGeoPageType, SeoGeoWriteInput, SeoGeoWriteMode, TopicProposal, generate_seo_geo_article,
+};
+pub use gates::{ALL_12_COPY_AND_OPEN_CHANNELS, GateEvaluation, evaluate_artifact};
+pub use geo_charts::{
+    GeoChartInput, GeoChartPackage, GeoChartSeries, GeoChartType, ImageMetadata,
+    generate_geo_chart_package,
+};
+pub use offsite::{
+    BacklinkOpportunity, BacklinkPlan, BacklinkPlanInput, BacklinkTier, RedditBucket,
+    RedditOpportunityPlan, RedditOpportunityTier, RedditQueryTemplate, RedditThreadSignal,
+    generate_backlink_plan, generate_reddit_opportunity_plan,
+};
 
 use chrono::Utc;
+use gtm_aeo::{
+    PageAuditInput, RemediationFramework, RemediationPlanInput, ResourceArticleInput,
+    ResourceCenterInput, ResourceSubsection, Site16AuditInput, aggregate_site_16_checks,
+    build_resource_center_bundle, generate_aeo_remediation_plan, render_aeo_16_audit_markdown,
+    site_16_input_from_snapshot,
+};
 use gtm_core::{
     ActionCard, BrandDna, CardState, GtmError, GtmResult, SiteSnapshot, sha256_hex,
 };
+use gtm_seo::{
+    BrandDnaDocument, CompetitorBrief, build_keywords_csv_from_research, compile_geo_content_plan,
+    compile_geo_prompt_research, discover_keywords_plan, render_brand_dna_markdown,
+};
+use std::collections::BTreeMap;
 use uuid::Uuid;
 
-/// Deterministically executes any of the 48 bundled marketing skills in keyless Day-1 mode,
+fn default_slug_from_brand(dna: &BrandDna, suffix: &str) -> String {
+    let mut base = dna
+        .brand_name
+        .trim()
+        .to_ascii_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect::<String>();
+    while base.contains("--") {
+        base = base.replace("--", "-");
+    }
+    let trimmed = base.trim_matches('-');
+    if trimmed.is_empty() {
+        suffix.to_string()
+    } else {
+        format!("{trimmed}-{suffix}")
+    }
+}
+
+fn build_sync_brand_dna_doc(dna: &BrandDna, snapshot: Option<&SiteSnapshot>) -> BrandDnaDocument {
+    let website = snapshot
+        .map(|s| s.normalized_url.clone())
+        .unwrap_or_else(|| format!("https://{}/", dna.domain));
+    let key_features = if dna.value_props.is_empty() {
+        vec![(
+            "Core Automation".into(),
+            format!("Observed capability for {}", dna.category),
+        )]
+    } else {
+        dna.value_props
+            .iter()
+            .take(8)
+            .map(|vp| (vp.clone(), "Brand DNA value proposition".into()))
+            .collect()
+    };
+    let competitors = if dna.competitors.is_empty() {
+        vec![CompetitorBrief {
+            name: "Legacy Point Tools".into(),
+            url: "Not disclosed".into(),
+            one_liner: "Traditional manual workflow alternatives".into(),
+            overlap: dna.category.clone(),
+            differentiator: dna.one_liner.clone(),
+        }]
+    } else {
+        dna.competitors
+            .iter()
+            .take(5)
+            .map(|c| CompetitorBrief {
+                name: c.name.clone(),
+                url: if c.domain.starts_with("http") {
+                    c.domain.clone()
+                } else {
+                    format!("https://{}/", c.domain)
+                },
+                one_liner: format!("{} ({})", c.name, c.tier),
+                overlap: dna.category.clone(),
+                differentiator: format!("Compared against {}", dna.brand_name),
+            })
+            .collect()
+    };
+    let social_proof = if dna.verified_claims.is_empty() {
+        vec!["Not disclosed".into()]
+    } else {
+        dna.verified_claims
+            .iter()
+            .map(|c| format!("{} ({})", c.statement, c.source_url))
+            .collect()
+    };
+
+    let mut content_gaps = Vec::new();
+    if snapshot.is_some_and(|s| !s.llms_txt_present) {
+        content_gaps.push("Missing /llms.txt machine-readable index.".into());
+    }
+    if snapshot.is_some_and(|s| s.homepage.jsonld_types.is_empty()) {
+        content_gaps.push("Homepage JSON-LD structured data not observed.".into());
+    }
+    if content_gaps.is_empty() {
+        content_gaps.push(
+            "Expand /resources/comparisons/* pages for high-intent buyer prompts.".into(),
+        );
+    }
+
+    BrandDnaDocument {
+        brand_name: dna.brand_name.clone(),
+        website,
+        one_liner: dna.one_liner.clone(),
+        category: dna.category.clone(),
+        stage: "Not disclosed".into(),
+        funding: "Not disclosed".into(),
+        founded: "Not disclosed".into(),
+        team: "Not disclosed".into(),
+        what_it_does: format!(
+            "{} ({}) serves {} with {}.",
+            dna.brand_name, dna.category, dna.icp_summary, dna.one_liner
+        ),
+        key_features,
+        target_customers: vec![format!("Primary ICP: {}", dna.icp_summary)],
+        pricing: "Not disclosed".into(),
+        competitors,
+        differentiators: dna.value_props.iter().take(4).cloned().collect(),
+        tone: "Direct, evidence-led, builder-peer clarity".into(),
+        language_patterns: snapshot
+            .map(|s| s.homepage.cta_texts.join(", "))
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "Verify, audit, stage".into()),
+        positioning: format!("Specialist in {}", dna.category),
+        social_proof,
+        linkedin_url: "Not found".into(),
+        twitter_url: "Not found".into(),
+        app_store_url: "Not found".into(),
+        blog_url: "Not found".into(),
+        other_presence: "Not found".into(),
+        content_gaps,
+        raw_notes: vec![format!(
+            "Synthesized deterministically from Brand DNA v{} for {}",
+            dna.version, dna.domain
+        )],
+    }
+}
+
+/// Deterministically executes any of the 60 bundled marketing skills in keyless Day-1 mode,
 /// passes the output through pure-Rust Anti-Slop + Brand Voice + Compliance gates,
 /// and returns a ready-to-triage `ActionCard`.
 pub fn execute_skill_keyless(
@@ -18,6 +165,18 @@ pub fn execute_skill_keyless(
     dna: &BrandDna,
     snapshot: Option<&SiteSnapshot>,
     impact_rank: u8,
+) -> GtmResult<ActionCard> {
+    execute_skill_with_params(slug, dna, snapshot, impact_rank, &serde_json::Value::Null)
+}
+
+/// Parameterized deterministic execution supporting both legacy 4-arg keyless calls and
+/// HTTP/MCP structured JSON inputs across all 60 skills.
+pub fn execute_skill_with_params(
+    slug: &str,
+    dna: &BrandDna,
+    snapshot: Option<&SiteSnapshot>,
+    impact_rank: u8,
+    params: &serde_json::Value,
 ) -> GtmResult<ActionCard> {
     let def = find_skill(slug).ok_or_else(|| GtmError::NotFound(format!("skill '{slug}'")))?;
     let brand = &dna.brand_name;
@@ -28,7 +187,357 @@ pub fn execute_skill_keyless(
         .map(|c| c.name.as_str())
         .unwrap_or("legacy point tools");
 
+    let mut extra_payload = serde_json::Map::new();
+
     let (title, summary, preview_markdown) = match slug {
+        // --- 12 Canonical smolboon/gtm-engineer-skills Engines ---
+        "research-brand" => {
+            let doc = build_sync_brand_dna_doc(dna, snapshot);
+            let mut md = render_brand_dna_markdown(&doc);
+            md.push_str(
+                "\n## Recommended Next Pipeline Skills\n\
+                 1. `research-keywords` — build validated 10-column `keywords.csv`\n\
+                 2. `geo-content-research` — discover 20+ AI buyer prompts into `prompts.csv`\n\
+                 3. `improve-aeo-geo` — stage P1-P4 framework remediation patches\n",
+            );
+            extra_payload.insert("brand_dna_doc".into(), serde_json::to_value(&doc).unwrap_or_default());
+            extra_payload.insert(
+                "next_skills".into(),
+                serde_json::json!(["research-keywords", "geo-content-research", "improve-aeo-geo"]),
+            );
+            (
+                format!("12-Section Brand DNA Dossier for {brand}"),
+                "Synthesized brand_dna.md with Content Gaps, Not disclosed honesty, and next-step skill routing.".into(),
+                md,
+            )
+        }
+        "research-keywords" => {
+            let seeds: Vec<String> = params
+                .get("seeds")
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|x| x.as_str().map(ToString::to_string))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let comps: Vec<String> = dna.competitors.iter().map(|c| c.name.clone()).collect();
+            let plan = discover_keywords_plan(dna, &seeds, &comps);
+            let keywords_csv = build_keywords_csv_from_research(dna, None, None, &[])?;
+            extra_payload.insert("keywords_csv".into(), serde_json::Value::String(keywords_csv.clone()));
+            extra_payload.insert("discovery_plan".into(), serde_json::to_value(&plan).unwrap_or_default());
+            let md = format!(
+                "# Keyword Research Plan & Validated `keywords.csv` ({brand})\n\n\
+                 - **Target Domain:** `{domain}`\n\
+                 - **Seed Terms:** {}\n\n\
+                 ```csv\n{keywords_csv}\n```\n",
+                if plan.seeds.is_empty() {
+                    dna.category.clone()
+                } else {
+                    plan.seeds.join(", ")
+                }
+            );
+            (
+                format!("Keyword Research & Validated keywords.csv for {brand}"),
+                "6-method SEO/GEO keyword discovery compiled into a strict 10-column keywords.csv.".into(),
+                md,
+            )
+        }
+        "reddit-opportunity-research" => {
+            let domain_override = params.get("domain").and_then(|v| v.as_str());
+            let plan = offsite::generate_reddit_opportunity_plan(dna, domain_override)?;
+            extra_payload.insert(
+                "reddit_opportunities".into(),
+                serde_json::to_value(&plan).unwrap_or_default(),
+            );
+            extra_payload.insert(
+                "reddit_opportunities_md".into(),
+                serde_json::Value::String(plan.markdown.clone()),
+            );
+            (
+                format!("Reddit Opportunity Research ({brand}) — CopyAndOpen Only"),
+                "3 search buckets, 20 site:reddit.com queries, 5-axis scoring, and Search Simulation (visibility unknown).".into(),
+                plan.markdown,
+            )
+        }
+        "geo-content-research" => {
+            let topics: Vec<String> = params
+                .get("topics")
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|x| x.as_str().map(ToString::to_string))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let report = compile_geo_prompt_research(dna, &topics)?;
+            extra_payload.insert("prompts_csv".into(), serde_json::Value::String(report.prompts_csv.clone()));
+            extra_payload.insert("research_report".into(), serde_json::to_value(&report).unwrap_or_default());
+            let md = format!(
+                "# GEO Prompt Discovery & Validated `prompts.csv` ({brand})\n\n\
+                 - **Total Prompts:** {}\n\
+                 - **Evaluation Dimensions:** {}\n\
+                 - **Trusted Sources:** {}\n\n\
+                 ```csv\n{}\n```\n",
+                report.rows.len(),
+                report.evaluation_dimensions.len(),
+                report.trusted_sources.len(),
+                report.prompts_csv
+            );
+            (
+                format!("GEO Prompt Discovery (prompts.csv) for {brand}"),
+                "20+ buyer prompts across 8 query types, Reddit mining patterns, and 10-column prompts.csv.".into(),
+                md,
+            )
+        }
+        "geo-content-planning" => {
+            let kw_csv = match params.get("keywords_csv").and_then(|v| v.as_str()) {
+                Some(s) if !s.trim().is_empty() => s.to_string(),
+                _ => build_keywords_csv_from_research(dna, None, None, &[])?,
+            };
+            let pr_csv = match params.get("prompts_csv").and_then(|v| v.as_str()) {
+                Some(s) if !s.trim().is_empty() => s.to_string(),
+                _ => compile_geo_prompt_research(dna, &[])?.prompts_csv,
+            };
+            let plan = compile_geo_content_plan(dna, &kw_csv, &pr_csv)?;
+            extra_payload.insert("plan_csv".into(), serde_json::Value::String(plan.plan_csv.clone()));
+            extra_payload.insert("content_plan".into(), serde_json::to_value(&plan).unwrap_or_default());
+            let md = format!(
+                "# GEO Content Architecture Plan (`plan.csv`) — {brand}\n\n\
+                 - **Planned Pages:** {}\n\n\
+                 ```csv\n{}\n```\n",
+                plan.rows.len(),
+                plan.plan_csv
+            );
+            (
+                format!("GEO Content Architecture Plan (plan.csv) for {brand}"),
+                "Cross-referenced 11-column plan.csv clustering Brand DNA, keywords.csv, and prompts.csv.".into(),
+                md,
+            )
+        }
+        "write-seo-geo-content" => {
+            let input: content_writer::SeoGeoWriteInput = if params.is_null() {
+                content_writer::SeoGeoWriteInput {
+                    mode: Some("writing".into()),
+                    page_type: Some("guide".into()),
+                    section: Some("resources".into()),
+                    subsection: Some("guides".into()),
+                    slug: Some(default_slug_from_brand(dna, "aeo-guide")),
+                    primary_keyword: format!("{} guide", dna.category.to_ascii_lowercase()),
+                    ..Default::default()
+                }
+            } else {
+                let mut parsed: content_writer::SeoGeoWriteInput = serde_json::from_value(params.clone())
+                    .map_err(|e| GtmError::Validation(format!("invalid write-seo-geo-content params: {e}")))?;
+                if parsed.primary_keyword.trim().is_empty() && params.get("primary_keyword").is_none() {
+                    parsed.primary_keyword = format!("{} guide", dna.category.to_ascii_lowercase());
+                }
+                if parsed.section.is_none() {
+                    parsed.section = Some("resources".into());
+                    if parsed.subsection.is_none() {
+                        parsed.subsection = Some("guides".into());
+                    }
+                }
+                parsed
+            };
+            let out = content_writer::generate_seo_geo_article(dna, &input)?;
+            extra_payload.insert("markdown".into(), serde_json::Value::String(out.markdown.clone()));
+            extra_payload.insert("article_markdown".into(), serde_json::Value::String(out.article_markdown.clone()));
+            extra_payload.insert("checklist".into(), serde_json::to_value(&out.checklist).unwrap_or_default());
+            extra_payload.insert("verification_checklist".into(), serde_json::to_value(&out.verification_checklist).unwrap_or_default());
+            extra_payload.insert("frontmatter".into(), serde_json::to_value(&out.frontmatter).unwrap_or_default());
+            extra_payload.insert("word_count".into(), serde_json::Value::Number(out.word_count.into()));
+            extra_payload.insert("target_path".into(), serde_json::Value::String(out.target_path.clone()));
+            extra_payload.insert("pre_writing_research".into(), serde_json::to_value(&out.pre_writing_research).unwrap_or_default());
+            extra_payload.insert("outline".into(), serde_json::to_value(&out.outline).unwrap_or_default());
+            (
+                format!("SEO+GEO Long-Form Draft: {}", out.frontmatter.title),
+                format!("{}w {} draft with 14-field YAML frontmatter, 9 core blocks, and 25-item QA checklist.", out.word_count, out.frontmatter.page_type),
+                out.markdown,
+            )
+        }
+        "create-geo-charts" => {
+            let input: geo_charts::GeoChartInput =
+                if params.is_null() || params.as_object().is_some_and(|m| m.is_empty()) {
+                    geo_charts::GeoChartInput {
+                        chart_type: "comparison_bar".into(),
+                        takeaway_heading: format!("{brand} Structured AEO Pages Earn Stronger AI Citation Readiness"),
+                        labels: vec!["Structured FAQ + Schema".into(), "Standard Docs".into(), "Client-Only SPA".into()],
+                        series: vec![geo_charts::GeoChartSeries {
+                            name: "Readiness Score".into(),
+                            values: vec![92.0, 64.0, 28.0],
+                        }],
+                        source: format!("{brand} Technical Readiness Benchmark"),
+                        ..Default::default()
+                    }
+                } else {
+                    serde_json::from_value(params.clone())
+                        .map_err(|e| GtmError::Validation(format!("invalid create-geo-charts params: {e}")))?
+                };
+            let pkg = geo_charts::generate_geo_chart_package(dna, &input)?;
+            extra_payload.insert("chart".into(), serde_json::to_value(&pkg).unwrap_or_default());
+            extra_payload.insert("svg".into(), serde_json::Value::String(pkg.svg.clone()));
+            (
+                format!("GEO Chart Package: {}", pkg.takeaway_heading),
+                "McKinsey/BCG 3-color accessible SVG + 40-60w finding + semantic table + RFC-4180 CSV + Dataset JSON-LD.".into(),
+                pkg.markdown,
+            )
+        }
+        "audit-content" => {
+            let claims_list = if dna.verified_claims.is_empty() {
+                "- No external numeric claims registered in Brand DNA (`0` verified claims). Require primary source URLs before publishing any quantitative stats.".to_string()
+            } else {
+                dna.verified_claims
+                    .iter()
+                    .map(|c| format!("- `{}` — source: {}", c.statement, c.source_url))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            };
+            let observed_urls = snapshot
+                .map(|s| s.homepage.internal_links.len())
+                .unwrap_or(0);
+            let md = format!(
+                "# Pre-Publish Content Truthfulness Audit — {brand}\n\n\
+                 - **Domain:** `{domain}`\n\
+                 - **Observed Internal Links:** {observed_urls}\n\
+                 - **Registered Verified Claims:** {}\n\n\
+                 ## Claim Provenance Registry\n{claims_list}\n\n\
+                 ## 5-Category Pre-Publish Checklist\n\
+                 1. **External URLs:** Verify 100% of outbound links via SSRF-safe HTTP check (`PASS` / `BROKEN` / `MISMATCH` / `UNVERIFIABLE`).\n\
+                 2. **Statistics:** Flag unsourced percentages or exaggerated `100%` / `exact N%` claims.\n\
+                 3. **Company Claims:** Cross-check product capabilities and pricing against Brand DNA.\n\
+                 4. **Source Attribution:** Replace vague `studies show` phrasing with named primary sources.\n\
+                 5. **Research Citations:** Validate arXiv ID formatting (`YYMM.NNNNN`) and publication years.\n",
+                dna.verified_claims.len()
+            );
+            extra_payload.insert("verified_claims_count".into(), serde_json::Value::Number(dna.verified_claims.len().into()));
+            (
+                format!("Pre-Publish Content Truthfulness Audit ({brand})"),
+                "5-claim-type audit checklist cross-referenced against Brand DNA verified claims.".into(),
+                md,
+            )
+        }
+        "build-resource-pages" => {
+            let slug_val = default_slug_from_brand(dna, "aeo-guide");
+            let article = ResourceArticleInput {
+                slug: slug_val.clone(),
+                title: format!("How {brand} Audits AI Crawler Access and Schema Parity"),
+                title_tag: format!("{brand} Technical AEO Guide | {domain}"),
+                description: format!("Technical resource guide for {} implementing deterministic AEO checks.", dna.icp_summary),
+                url: format!("/resources/guides/{slug_val}"),
+                subsection: ResourceSubsection::Guides,
+                section: "resources".into(),
+                page_type: "guide".into(),
+                primary_keyword: "aeo audit".into(),
+                published_at: Utc::now().format("%Y-%m-%d").to_string(),
+                updated_at: None,
+                author: format!("{brand} Editorial Team"),
+                keywords: vec!["aeo audit".into(), "llms.txt".into()],
+                target_geo_prompts: vec![format!("How does {brand} audit AI search readiness?")],
+                supports: vec![],
+                priority: Some("p1".into()),
+                body_markdown: format!(
+                    "## Direct Answer\n\n{brand} verifies 14 AI crawlers, JSON-LD schema, and resource center metadata for {}.\n\n## Implementation Steps\n\n1. Verify robots.txt split policy.\n2. Publish `/llms.txt` and `/.well-known/llms.txt`.\n3. Validate canonical and breadcrumb markup.",
+                    dna.icp_summary
+                ),
+                embedded_jsonld: vec![],
+            };
+            let bundle = build_resource_center_bundle(&ResourceCenterInput {
+                dna: dna.clone(),
+                framework: RemediationFramework::NextJsAppRouter,
+                articles: vec![article],
+                base_branch: None,
+            })?;
+            extra_payload.insert("pr_draft".into(), serde_json::to_value(&bundle.pr_draft).unwrap_or_default());
+            (
+                format!("Resource Center CodePrDraft Bundle ({brand})"),
+                "Production /resources hub, 4 section listings, and /resources/[subsection]/[slug] Next.js templates.".into(),
+                bundle.pr_draft.preview_markdown,
+            )
+        }
+        "audit-website-aeo" => {
+            let site_input = match snapshot {
+                Some(snap) => site_16_input_from_snapshot(snap),
+                None => Site16AuditInput {
+                    domain: domain.clone(),
+                    base_url: format!("https://{domain}/"),
+                    pages: vec![PageAuditInput {
+                        url: format!("https://{domain}/"),
+                        status_code: 200,
+                        html: format!(
+                            "<html><head><title>{brand}</title><meta name=\"description\" content=\"{}\"></head><body><h1>{brand}</h1><p>{}</p></body></html>",
+                            dna.one_liner, dna.one_liner
+                        ),
+                        headers: BTreeMap::new(),
+                    }],
+                    robots_txt: None,
+                    llms_txt: None,
+                    well_known_llms_txt: None,
+                    llms_full_txt: None,
+                    sitemap_xml: None,
+                    rss_feed: None,
+                    discovered_from_sitemap: None,
+                    failed_pages: 0,
+                    max_pages: Some(1),
+                    llm_rubric: None,
+                },
+            };
+            let report = aggregate_site_16_checks(&site_input)?;
+            let md = render_aeo_16_audit_markdown(&report);
+            extra_payload.insert("audit_report".into(), serde_json::to_value(&report).unwrap_or_default());
+            (
+                format!("16-Check / 142-Pt AEO Site Audit ({domain})"),
+                "Deterministic 16-check AEO technical audit with honest PartialTechnicalOnly scoring.".into(),
+                md,
+            )
+        }
+        "improve-aeo-geo" => {
+            let framework = params
+                .get("framework")
+                .and_then(|v| v.as_str())
+                .and_then(RemediationFramework::from_str_lenient)
+                .unwrap_or(RemediationFramework::NextJsAppRouter);
+            let plan = generate_aeo_remediation_plan(&RemediationPlanInput {
+                dna: dna.clone(),
+                framework,
+                audit: None,
+                routes: vec![],
+                include_training_opt_out: false,
+                rss_items: vec![],
+                base_branch: None,
+            })?;
+            extra_payload.insert("remediation_plan".into(), serde_json::to_value(&plan).unwrap_or_default());
+            extra_payload.insert("pr_draft".into(), serde_json::to_value(&plan.pr_draft).unwrap_or_default());
+            (
+                format!("P1-P4 AEO/GEO Remediation CodePrDraft ({domain})"),
+                format!("Framework-adapted ({}) diffs for robots.txt, llms.txt, JSON-LD, RSS, and sitemap.", framework.as_label()),
+                plan.pr_draft.preview_markdown,
+            )
+        }
+        "build-backlinks" => {
+            let input: offsite::BacklinkPlanInput = if params.is_null() {
+                offsite::BacklinkPlanInput::default()
+            } else {
+                serde_json::from_value(params.clone())
+                    .map_err(|e| GtmError::Validation(format!("invalid build-backlinks params: {e}")))?
+            };
+            let plan = offsite::generate_backlink_plan(dna, &input)?;
+            extra_payload.insert(
+                "backlink_plan".into(),
+                serde_json::to_value(&plan).unwrap_or_default(),
+            );
+            extra_payload.insert(
+                "backlink_plan_md".into(),
+                serde_json::Value::String(plan.markdown.clone()),
+            );
+            (
+                format!("6-Channel Backlink Plan ({brand}) — CopyAndOpen Only"),
+                "40/30/30 weighted plan across HN, GitHub, Quora, Directories, Forums, and Wikipedia with CopyAndOpen lock.".into(),
+                plan.markdown,
+            )
+        }
+
+        // --- Legacy Specialized Skill Builders ---
         "aeo-crawler-ssr-audit" => (
             format!("Split AI Crawler robots.txt Policy for {domain}"),
             "Permit OAI-SearchBot, PerplexityBot, and Claude-SearchBot on / while preserving optional training bot opt-out.".into(),
@@ -125,6 +634,27 @@ pub fn execute_skill_keyless(
 
     let pages_info = snapshot.map(|s| 1 + s.subpages.len()).unwrap_or(1);
 
+    let mut payload = serde_json::Map::new();
+    payload.insert("skill_name".into(), serde_json::Value::String(def.name.into()));
+    payload.insert("category".into(), serde_json::Value::String(def.category.label().into()));
+    payload.insert(
+        "source_attribution".into(),
+        serde_json::Value::String(def.source_attribution.into()),
+    );
+    payload.insert("pages_observed".into(), serde_json::Value::Number(pages_info.into()));
+    payload.insert("gate_issues".into(), serde_json::to_value(&eval.issues).unwrap_or_default());
+    payload.insert(
+        "hard_vetoes".into(),
+        serde_json::to_value(&eval.hard_vetoes).unwrap_or_default(),
+    );
+    payload.insert(
+        "dispatch_mode".into(),
+        serde_json::to_value(def.dispatch).unwrap_or_default(),
+    );
+    for (k, v) in extra_payload {
+        payload.insert(k, v);
+    }
+
     Ok(ActionCard {
         id: Uuid::now_v7(),
         workspace_id: dna.workspace_id,
@@ -143,15 +673,7 @@ pub fn execute_skill_keyless(
         idempotency_key,
         artifact_sha256,
         preview_markdown,
-        preview_payload: serde_json::json!({
-            "skill_name": def.name,
-            "category": def.category.label(),
-            "source_attribution": def.source_attribution,
-            "pages_observed": pages_info,
-            "gate_issues": eval.issues,
-            "hard_vetoes": eval.hard_vetoes,
-            "dispatch_mode": def.dispatch,
-        }),
+        preview_payload: serde_json::Value::Object(payload),
         execute_after: None,
         snoozed_until: None,
         rejection_reason: None,
@@ -159,4 +681,111 @@ pub fn execute_skill_keyless(
         created_at: now,
         updated_at: now,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gtm_core::{ActionRiskTier, AuditorVerdict, BusinessModel, CompetitorRef, DispatchMode, VisualTokens};
+
+    fn sample_dna() -> BrandDna {
+        BrandDna {
+            workspace_id: Uuid::now_v7(),
+            version: 1,
+            brand_name: "FixtureBrand".into(),
+            domain: "fixture-brand.example.test".into(),
+            one_liner: "Deterministic AEO, technical SEO & GTM automation.".into(),
+            category: "AEO Platforms".into(),
+            business_model: BusinessModel::Saas,
+            visual_tokens: VisualTokens::default(),
+            icp_summary: "B2B SaaS growth engineering teams".into(),
+            value_props: vec![
+                "Audits 14 AI crawlers deterministically".into(),
+                "Stages merge-ready schema and llms.txt diffs".into(),
+            ],
+            voice_attributes: vec![],
+            banned_terms: vec!["synergy".into()],
+            competitors: vec![CompetitorRef {
+                name: "LegacySuite".into(),
+                domain: "legacy.example.com".into(),
+                tier: "direct".into(),
+            }],
+            detected_stack: vec!["Next.js".into()],
+            verified_claims: vec![],
+            docs_ready: 5,
+            updated_at: Utc::now(),
+        }
+    }
+
+    #[test]
+    fn executes_all_60_skills_keyless_with_zero_cost_and_clean_gates() {
+        let dna = sample_dna();
+        assert_eq!(SKILL_CATALOG.len(), 60);
+        for (idx, def) in SKILL_CATALOG.iter().enumerate() {
+            let card = execute_skill_keyless(def.slug, &dna, None, (idx + 1) as u8)
+                .unwrap_or_else(|e| panic!("skill '{}' failed: {e}", def.slug));
+            assert_eq!(card.skill_slug, def.slug);
+            assert_eq!(card.estimated_cost_micro_usd, 0);
+            assert_eq!(card.state, CardState::PendingReview, "skill {}", def.slug);
+            assert_eq!(card.verdict, AuditorVerdict::Ship, "skill {}: {:?}", def.slug, card.preview_payload);
+            assert!(!card.preview_markdown.trim().is_empty());
+            assert_eq!(card.artifact_sha256.len(), 64);
+
+            if matches!(
+                def.slug,
+                "reddit-opportunity-research"
+                    | "build-backlinks"
+                    | "community-intent-radar"
+                    | "subreddit-showhn-pack"
+            ) {
+                assert_eq!(card.dispatch_mode, DispatchMode::CopyAndOpen);
+                assert_eq!(card.risk_tier, ActionRiskTier::AlwaysEscalate);
+            }
+        }
+    }
+
+    #[test]
+    fn create_geo_charts_and_research_brand_cards_emit_expected_artifacts() {
+        let dna = sample_dna();
+        let rb = execute_skill_keyless("research-brand", &dna, None, 1).expect("research-brand");
+        assert!(rb.preview_markdown.contains("## Overview"));
+        assert!(rb.preview_markdown.contains("## Content Gaps"));
+        assert!(rb.preview_markdown.contains("research-keywords"));
+
+        let gc = execute_skill_keyless("create-geo-charts", &dna, None, 2).expect("create-geo-charts");
+        assert!(gc.preview_markdown.contains("<svg"));
+        assert!(gc.preview_payload.get("chart").is_some());
+    }
+
+    #[test]
+    fn execute_skill_with_params_create_geo_charts_accepts_empty_object_and_rejects_invalid_dataset() {
+        let dna = sample_dna();
+        let ok_card = execute_skill_with_params(
+            "create-geo-charts",
+            &dna,
+            None,
+            1,
+            &serde_json::json!({}),
+        )
+        .expect("empty JSON object should use default GeoChartInput");
+        assert_eq!(ok_card.skill_slug, "create-geo-charts");
+        assert!(ok_card.preview_markdown.contains("<svg"));
+        assert!(ok_card.preview_payload.get("chart").is_some());
+
+        let err = execute_skill_with_params(
+            "create-geo-charts",
+            &dna,
+            None,
+            1,
+            &serde_json::json!({
+                "chart_type": "comparison_bar",
+                "takeaway_heading": "Invalid Empty Dataset Probe",
+                "labels": [],
+                "series": [],
+                "source": "FixtureBrand Test"
+            }),
+        )
+        .expect_err("non-empty invalid dataset must return validation error");
+        assert!(matches!(err, GtmError::Validation(_)));
+    }
 }

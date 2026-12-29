@@ -65,7 +65,7 @@ pub struct SkillDefinition {
     pub source_attribution: &'static str,
 }
 
-/// 48 deduplicated native marketing skills across 8 pillars compiled cleanly from all 8 audited repos.
+/// 60 deduplicated native marketing skills across 8 pillars (48 core Marqit + 12 canonical `smolboon/gtm-engineer-skills`).
 pub static SKILL_CATALOG: &[SkillDefinition] = &[
     // 1. Positioning & Brand DNA (6)
     SkillDefinition {
@@ -706,6 +706,164 @@ pub static SKILL_CATALOG: &[SkillDefinition] = &[
         max_llm_cost_micros: 0,
         source_attribution: "MIT:Ryze+ericosiu(revenue-intelligence)+marketingskills",
     },
+
+    // 9. Canonical smolboon/gtm-engineer-skills Parity Entries (12)
+    SkillDefinition {
+        slug: "research-brand",
+        name: "Brand Research & DNA Synthesis",
+        version: "1.0.0",
+        category: SkillCategory::PositioningBrandDna,
+        routing_desc: "Crawl 6 core company URLs, plan 7 web-search queries, benchmark 3-5 competitors, and synthesize the 12-section brand_dna.md dossier.",
+        default_tier: AutopilotTier::FullAuto,
+        risk_tier: ActionRiskTier::Tier1AutonomousSafe,
+        dispatch: DispatchMode::ReadOnly,
+        keyless_ready: true,
+        max_llm_cost_micros: 50_000,
+        source_attribution: "smolboon/gtm-engineer-skills",
+    },
+    SkillDefinition {
+        slug: "research-keywords",
+        name: "SEO & GEO Keyword Research",
+        version: "1.0.0",
+        category: SkillCategory::TechnicalProgrammaticSeo,
+        routing_desc: "Run 6-method SEO/GEO keyword discovery (1-3w targets), import/prune Ahrefs or Semrush CSVs (kill volume=0), and emit strict 10-col keywords.csv.",
+        default_tier: AutopilotTier::OneClick,
+        risk_tier: ActionRiskTier::Tier1AutonomousSafe,
+        dispatch: DispatchMode::ReadOnly,
+        keyless_ready: true,
+        max_llm_cost_micros: 100_000,
+        source_attribution: "smolboon/gtm-engineer-skills",
+    },
+    SkillDefinition {
+        slug: "reddit-opportunity-research",
+        name: "Reddit Opportunity Research",
+        version: "1.0.0",
+        category: SkillCategory::FounderLaunchDistribution,
+        routing_desc: "Mine 10 site:reddit.com query templates across 3 buckets, score threads on 5 axes, and emit CopyAndOpen reddit_opportunities.md + Search Simulation.",
+        default_tier: AutopilotTier::Guided,
+        risk_tier: ActionRiskTier::AlwaysEscalate,
+        dispatch: DispatchMode::CopyAndOpen,
+        keyless_ready: true,
+        max_llm_cost_micros: 60_000,
+        source_attribution: "smolboon/gtm-engineer-skills",
+    },
+    SkillDefinition {
+        slug: "geo-content-research",
+        name: "GEO Prompt Discovery",
+        version: "1.0.0",
+        category: SkillCategory::AeoAiSearch,
+        routing_desc: "Discover 5-15+ word AI buyer prompts across 8 query types + Reddit mining, score citability/competition, and emit strict 10-col prompts.csv.",
+        default_tier: AutopilotTier::FullAuto,
+        risk_tier: ActionRiskTier::Tier1AutonomousSafe,
+        dispatch: DispatchMode::ReadOnly,
+        keyless_ready: true,
+        max_llm_cost_micros: 150_000,
+        source_attribution: "smolboon/gtm-engineer-skills",
+    },
+    SkillDefinition {
+        slug: "geo-content-planning",
+        name: "GEO Content Architecture Planner",
+        version: "1.0.0",
+        category: SkillCategory::TechnicalProgrammaticSeo,
+        routing_desc: "Cluster brand_dna.md, keywords.csv, and prompts.csv into cross-referenced page architecture and emit validated 11-col plan.csv.",
+        default_tier: AutopilotTier::OneClick,
+        risk_tier: ActionRiskTier::Tier1AutonomousSafe,
+        dispatch: DispatchMode::ReadOnly,
+        keyless_ready: true,
+        max_llm_cost_micros: 80_000,
+        source_attribution: "smolboon/gtm-engineer-skills",
+    },
+    SkillDefinition {
+        slug: "write-seo-geo-content",
+        name: "Long-Form SEO+GEO Content Writer",
+        version: "1.0.0",
+        category: SkillCategory::TechnicalProgrammaticSeo,
+        routing_desc: "Author 2,500-3,000+ word SEO+GEO markdown articles via 4-step research, 5 page-type frameworks, 9 core blocks, YAML frontmatter, and 25-point QA.",
+        default_tier: AutopilotTier::OneClick,
+        risk_tier: ActionRiskTier::Tier2GatedExternal,
+        dispatch: DispatchMode::CmsDraftWrite,
+        keyless_ready: true,
+        max_llm_cost_micros: 250_000,
+        source_attribution: "smolboon/gtm-engineer-skills",
+    },
+    SkillDefinition {
+        slug: "create-geo-charts",
+        name: "GEO Charts & Data Visualizations",
+        version: "1.0.0",
+        category: SkillCategory::AeoAiSearch,
+        routing_desc: "Generate 7-type McKinsey-style accessible inline SVG charts paired with 40-60w finding, semantic HTML table, CSV export, and Dataset JSON-LD.",
+        default_tier: AutopilotTier::OneClick,
+        risk_tier: ActionRiskTier::Tier1AutonomousSafe,
+        dispatch: DispatchMode::CmsDraftWrite,
+        keyless_ready: true,
+        max_llm_cost_micros: 80_000,
+        source_attribution: "smolboon/gtm-engineer-skills",
+    },
+    SkillDefinition {
+        slug: "audit-content",
+        name: "Pre-Publish Content Truthfulness Audit",
+        version: "1.0.0",
+        category: SkillCategory::PositioningBrandDna,
+        routing_desc: "Extract 5 claim types from drafts, SSRF-check 100% of external URLs, flag unsourced/fabricated stats, and cross-check Brand DNA consistency.",
+        default_tier: AutopilotTier::FullAuto,
+        risk_tier: ActionRiskTier::Tier1AutonomousSafe,
+        dispatch: DispatchMode::ReadOnly,
+        keyless_ready: true,
+        max_llm_cost_micros: 60_000,
+        source_attribution: "smolboon/gtm-engineer-skills",
+    },
+    SkillDefinition {
+        slug: "build-resource-pages",
+        name: "Production Resource Center Builder",
+        version: "1.0.0",
+        category: SkillCategory::TechnicalProgrammaticSeo,
+        routing_desc: "Stage CodePrDraft frontend resource hub (/resources), 4 section listings, and /resources/[subsection]/[slug] pages matching client stack.",
+        default_tier: AutopilotTier::OneClick,
+        risk_tier: ActionRiskTier::Tier2GatedExternal,
+        dispatch: DispatchMode::CodePrDraft,
+        keyless_ready: true,
+        max_llm_cost_micros: 150_000,
+        source_attribution: "smolboon/gtm-engineer-skills",
+    },
+    SkillDefinition {
+        slug: "audit-website-aeo",
+        name: "16-Check / 6-Dim Live AEO Audit",
+        version: "1.0.0",
+        category: SkillCategory::AeoAiSearch,
+        routing_desc: "Score live site pages across 16 deterministic checks (142 pts, >=80% threshold) + 6-dimension rubric, and output A-F audit report.",
+        default_tier: AutopilotTier::FullAuto,
+        risk_tier: ActionRiskTier::Tier1AutonomousSafe,
+        dispatch: DispatchMode::ReadOnly,
+        keyless_ready: true,
+        max_llm_cost_micros: 120_000,
+        source_attribution: "smolboon/gtm-engineer-skills",
+    },
+    SkillDefinition {
+        slug: "improve-aeo-geo",
+        name: "10-Framework Codebase AEO/GEO Fixes",
+        version: "1.0.0",
+        category: SkillCategory::AeoAiSearch,
+        routing_desc: "Apply P1-P4 AEO/GEO fixes (9 AI bots, JSON-LD, llms.txt + .well-known, RSS, sitemap, GEO structure) across 10 frameworks as CodePrDraft diffs.",
+        default_tier: AutopilotTier::OneClick,
+        risk_tier: ActionRiskTier::Tier2GatedExternal,
+        dispatch: DispatchMode::CodePrDraft,
+        keyless_ready: true,
+        max_llm_cost_micros: 150_000,
+        source_attribution: "smolboon/gtm-engineer-skills",
+    },
+    SkillDefinition {
+        slug: "build-backlinks",
+        name: "6-Channel Backlink & Mention Plan",
+        version: "1.0.0",
+        category: SkillCategory::FounderLaunchDistribution,
+        routing_desc: "Score 6 off-site channels 40/30/30 and draft CopyAndOpen replies, Show HN, directory copy, and GitHub PRs in backlink_plan.md.",
+        default_tier: AutopilotTier::Guided,
+        risk_tier: ActionRiskTier::AlwaysEscalate,
+        dispatch: DispatchMode::CopyAndOpen,
+        keyless_ready: true,
+        max_llm_cost_micros: 60_000,
+        source_attribution: "smolboon/gtm-engineer-skills",
+    },
 ];
 
 pub fn find_skill(slug: &str) -> Option<&'static SkillDefinition> {
@@ -715,17 +873,22 @@ pub fn find_skill(slug: &str) -> Option<&'static SkillDefinition> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
 
     #[test]
-    fn skill_pack_enforces_48_skills_and_24k_routing_budget() {
-        assert_eq!(SKILL_CATALOG.len(), 48);
-        let total_chars: usize = SKILL_CATALOG.iter().map(|s| s.routing_desc.len()).sum();
+    fn skill_pack_enforces_60_skills_and_routing_budget() {
+        assert_eq!(SKILL_CATALOG.len(), 60);
+        let mut seen = HashSet::new();
+        let mut total_chars = 0usize;
         for s in SKILL_CATALOG {
+            assert!(seen.insert(s.slug), "duplicate skill slug: {}", s.slug);
             assert!(
                 s.routing_desc.len() <= 500,
-                "skill {} exceeds 500-char routing desc",
-                s.slug
+                "skill {} exceeds 500-char routing desc ({})",
+                s.slug,
+                s.routing_desc.len()
             );
+            total_chars += s.routing_desc.len();
         }
         assert!(
             total_chars <= 24_000,

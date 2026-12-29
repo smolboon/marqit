@@ -4,7 +4,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
 
-static SLOP_PHRASES: &[(&str, u8, &str)] = &[
+pub static SLOP_PHRASES: &[(&str, u8, &str)] = &[
     ("it's not just", 10, "AI tell: contrast reveal ('It's not just X, it's Y')"),
     ("it is not just", 10, "AI tell: contrast reveal"),
     ("delve into", 10, "AI cliché: 'delve into'"),
@@ -23,6 +23,26 @@ static SLOP_PHRASES: &[(&str, u8, &str)] = &[
     ("elevate your", 8, "Hype cliché: 'elevate your'"),
     ("harness the power of", 10, "AI cliché: 'harness the power of'"),
     ("cutting-edge", 6, "Vague cliché: 'cutting-edge'"),
+    ("best ever", 10, "Hype superlative: 'best ever'"),
+    ("industry-leading", 10, "Hype superlative: 'industry-leading'"),
+    ("in today's world", 10, "Stock AI opener: 'in today\\'s world'"),
+    ("in conclusion", 8, "Weak cliché closer: 'in conclusion'"),
+    ("we hope this helped", 8, "Weak cliché closer: 'we hope this helped'"),
+];
+
+pub const ALL_12_COPY_AND_OPEN_CHANNELS: [&str; 12] = [
+    "reddit",
+    "hackernews",
+    "hacker_news",
+    "producthunt",
+    "indiehackers",
+    "quora",
+    "wikipedia",
+    "forum",
+    "forums",
+    "slack",
+    "discord",
+    "medium",
 ];
 
 static SLOP_AC: LazyLock<AhoCorasick> = LazyLock::new(|| {
@@ -100,12 +120,10 @@ pub fn evaluate_artifact(
         }
     }
 
-    // 5. Hard Platform Lock: Reddit / Hacker News / Product Hunt / Indie Hackers NEVER auto-post
-    let ch_lower = channel.to_ascii_lowercase();
-    if matches!(
-        ch_lower.as_str(),
-        "reddit" | "hackernews" | "hacker_news" | "producthunt" | "indiehackers"
-    ) && matches!(dispatch, DispatchMode::ApiAfterApproval)
+    // 5. Hard Platform Lock: all 12 community channels NEVER auto-post
+    let ch_lower = channel.trim().to_ascii_lowercase();
+    if ALL_12_COPY_AND_OPEN_CHANNELS.contains(&ch_lower.as_str())
+        && matches!(dispatch, DispatchMode::ApiAfterApproval)
     {
         hard_vetoes.push(format!(
             "AutoPostForbidden: channel '{channel}' is compile-locked to CopyAndOpen"
@@ -194,5 +212,68 @@ mod tests {
         );
         assert!(!res.hard_vetoes.is_empty());
         assert_eq!(res.verdict, AuditorVerdict::Fix);
+    }
+
+    #[test]
+    fn enforces_all_12_community_channels_copy_and_open_lock() {
+        let dna = sample_dna();
+        assert_eq!(ALL_12_COPY_AND_OPEN_CHANNELS.len(), 12);
+        for channel in ALL_12_COPY_AND_OPEN_CHANNELS {
+            let blocked = evaluate_artifact(
+                &dna,
+                &channel.to_ascii_uppercase(),
+                DispatchMode::ApiAfterApproval,
+                "Full disclosure: I built Acme to audit robots.txt cleanly.",
+            );
+            assert!(
+                blocked
+                    .hard_vetoes
+                    .iter()
+                    .any(|v| v.contains("AutoPostForbidden")),
+                "expected AutoPostForbidden veto for {channel}"
+            );
+            assert_eq!(blocked.verdict, AuditorVerdict::Fix);
+
+            let allowed = evaluate_artifact(
+                &dna,
+                channel,
+                DispatchMode::CopyAndOpen,
+                "Full disclosure: I built Acme to audit robots.txt cleanly.",
+            );
+            assert!(allowed.hard_vetoes.is_empty());
+            assert_eq!(allowed.verdict, AuditorVerdict::Ship);
+        }
+    }
+
+    #[test]
+    fn catches_f9_hype_and_cliche_phrases() {
+        let dna = sample_dna();
+        let bad = evaluate_artifact(
+            &dna,
+            "seo",
+            DispatchMode::CmsDraftWrite,
+            "In today's world, this industry-leading best ever tool is great. In conclusion, we hope this helped.",
+        );
+        assert_eq!(bad.verdict, AuditorVerdict::Fix);
+        assert!(bad.anti_slop_score < 75);
+        assert!(bad.issues.len() >= 4);
+    }
+
+    #[test]
+    fn trims_whitespace_around_community_channels_for_copy_and_open_lock() {
+        let dna = sample_dna();
+        let blocked = evaluate_artifact(
+            &dna,
+            "  reddit  ",
+            DispatchMode::ApiAfterApproval,
+            "Helpful plain answer.",
+        );
+        assert!(
+            blocked
+                .hard_vetoes
+                .iter()
+                .any(|v| v.contains("AutoPostForbidden"))
+        );
+        assert_eq!(blocked.verdict, AuditorVerdict::Fix);
     }
 }

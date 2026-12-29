@@ -701,7 +701,9 @@ version = "0.1.0"
 dependencies = [
  "aho-corasick",
  "chrono",
+ "gtm-aeo",
  "gtm-core",
+ "gtm-seo",
  "hex",
  "regex",
  "reqwest",

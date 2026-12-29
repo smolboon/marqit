@@ -10,7 +10,9 @@ workspace = true
 [dependencies]
 aho-corasick.workspace = true
 chrono.workspace = true
+gtm-aeo.workspace = true
 gtm-core.workspace = true
+gtm-seo.workspace = true
 hex.workspace = true
 regex.workspace = true
 reqwest.workspace = true
