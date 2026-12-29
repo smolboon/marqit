@@ -589,6 +589,7 @@ dependencies = [
  "hex",
  "num-rational",
  "regex",
+ "scraper",
  "serde",
  "serde_json",
  "sha2",

@@ -1,3 +1,27 @@
+pub mod aeo_16_audit;
+pub mod improve_aeo;
+pub mod resource_pages;
+
+pub use aeo_16_audit::{
+    AUDIT_9_AI_BOTS, Aeo16SiteAuditReport, CheckResult, CoverageEntry, FOUNDATIONAL_MAX_POINTS,
+    HeuristicIntelligenceSignal, IntelligenceRubricInput, MULTI_PAGE_THRESHOLD,
+    PER_PAGE_MAX_POINTS, Page16CheckReport, PageAiView, PageAuditInput, PrioritizedFix,
+    RECOGNIZED_SCHEMA_TYPES, RUBRIC_DIMENSIONS, RubricDimensionScore, RubricDivergenceWarning,
+    Site16AuditInput, WorstPageEntry, aggregate_site_16_checks, classify_page_type,
+    evaluate_page_16_checks, extract_page_ai_view, render_aeo_16_audit_markdown, score_to_grade,
+    site_16_input_from_snapshot,
+};
+pub use improve_aeo::{
+    AeoRemediationPlan, CodePrDraft, CodePrFile, FeedItemInput, FilePatchAction, PhasePriority,
+    RemediationFramework, RemediationPhase, RemediationPlanInput, RemediationTask,
+    generate_aeo_remediation_plan,
+};
+pub use resource_pages::{
+    RenderedResourcePage, ResourceArticleInput, ResourceCenterBundle, ResourceCenterInput,
+    ResourceSubsection, TocEntry, build_resource_center_bundle, is_safe_resource_slug,
+    parse_resource_manifest_markdown,
+};
+
 use chrono::{DateTime, Utc};
 use gtm_core::{AuditorVerdict, BrandDna, ScoreState, SiteSnapshot, sha256_hex};
 use num_rational::Ratio;

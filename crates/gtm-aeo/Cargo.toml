@@ -14,6 +14,7 @@ gtm-core.workspace = true
 hex.workspace = true
 num-rational.workspace = true
 regex.workspace = true
+scraper.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
